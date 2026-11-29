@@ -3,8 +3,8 @@ const seedProjects = [
   {
     id: "seed-espdi", source: "seed", title: "ESPDI — Analytical Powered-Descent Initiation",
     category: "Research", status: "Research completed", summary: "An analytical guidance framework for variable-mass rocket powered descent.",
-    description: "ESPDI investigates whether the ignition decision for a variable-mass powered-descent landing can be obtained analytically for a defined class of trajectories. The research implementation focuses on ESPDI-T, with ESPDI-A developed as an analytical extension.\n\nModel scope: 3D point mass, constant gravity, no aerodynamic drag, variable mass, constant specific impulse and bounded thrust.\n\nUpload the paper, simulation source, results, plots and supporting notes to make the work inspectable here.",
-    tags: ["Aerospace", "Guidance", "Python", "Research"], files: []
+    description: "ESPDI investigates whether the ignition decision for a variable-mass powered-descent landing can be obtained analytically for a defined class of trajectories. The research implementation focuses on ESPDI-T, with ESPDI-A developed as an analytical extension.\n\nModel scope: 3D point mass, constant gravity, no aerodynamic drag, variable mass, constant specific impulse and bounded thrust.\n\nOpen the included browser simulation to run ESPDI-T and ESPDI-A with independent random seeds, an interactive 3D point-mass trajectory and live telemetry. Upload the paper, source code, results and supporting notes here as additional project files.",
+    tags: ["Aerospace", "Guidance", "Python", "Research"], files: [{ id: "espdi-browser-demo", name: "espdi-t-a.html", size: 0, mime: "text/html", kind: "code", publicUrl: new URL("simulations/espdi-t-a.html", window.location.href).href }]
   },
   {
     id: "seed-tvc", source: "seed", title: "ESPDI-A — Thrust Vector Control Demonstrator",
