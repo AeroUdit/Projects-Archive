@@ -793,6 +793,56 @@ async function saveNewProject(form) {
       uploadedPaths.push(path);
       const { data: publicData } = cloudClient.storage.from("project-files").getPublicUrl(path);
       cloudFiles.push({ id: crypto.randomUUID(), name: file.name, size: file.size, mime: contentType, kind: kindOf(file.name), path, publicUrl: publicData.publicUrl });
+
+      // If a secured converter has been deployed, create a browser-viewable STL
+      // alongside the original STEP file. The original remains downloadable.
+      if (["step", "stp"].includes(extOf(file.name))) {
+        const converterUrl = String(window.PORTFOLIO_CONFIG?.cadConverterUrl || "").trim().replace(/\\/+$/, "");
+        if (converterUrl) {
+          const { data: sessionData, error: sessionError } = await cloudClient.auth.getSession();
+          if (sessionError) throw sessionError;
+          const accessToken = sessionData?.session?.access_token;
+          if (!accessToken) throw new Error("Your owner session expired. Sign in again before converting STEP files.");
+
+          const conversionForm = new FormData();
+          conversionForm.append("file", file, file.name);
+          const conversionResponse = await fetch(`${converterUrl}/convert/step-to-stl`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${accessToken}` },
+            body: conversionForm
+          });
+          if (!conversionResponse.ok) {
+            let detail = `CAD conversion failed (${conversionResponse.status}).`;
+            try {
+              const body = await conversionResponse.json();
+              if (body?.detail) detail = String(body.detail);
+            } catch (_) {}
+            throw new Error(detail);
+          }
+          const meshBlob = await conversionResponse.blob();
+          if (!meshBlob.size) throw new Error(`The converter returned an empty mesh for ${file.name}.`);
+          const previewName = `${safeName.replace(/\\.(step|stp)$/i, "")}.preview.stl`;
+          const previewPath = `${projectId}/${previewName}`;
+          if (uploadedPaths.includes(previewPath)) throw new Error(`Generated CAD preview filename conflicts with an uploaded file: ${previewName}`);
+          const previewFile = new File([meshBlob], previewName, { type: "model/stl" });
+          const { error: previewUploadError } = await cloudClient.storage.from("project-files").upload(previewPath, previewFile, {
+            upsert: false,
+            contentType: "model/stl"
+          });
+          if (previewUploadError) throw previewUploadError;
+          uploadedPaths.push(previewPath);
+          const { data: previewPublicData } = cloudClient.storage.from("project-files").getPublicUrl(previewPath);
+          cloudFiles.push({
+            id: crypto.randomUUID(),
+            name: previewName,
+            size: previewFile.size,
+            mime: "model/stl",
+            kind: "cad",
+            path: previewPath,
+            publicUrl: previewPublicData.publicUrl
+          });
+        }
+      }
     }
     const row = {
       id: projectId,
