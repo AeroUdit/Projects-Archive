@@ -74,8 +74,8 @@ jobs:
           cp .site-deps/node_modules/occt-import-js/dist/occt-import-js.wasm _site/vendor/occt/
           cp .site-deps/node_modules/@supabase/supabase-js/dist/umd/supabase.js _site/vendor/supabase/
           cp .site-deps/node_modules/three/LICENSE _site/vendor/THREE-LICENSE.txt
-          cp .site-deps/node_modules/occt-import-js/LICENSE.md _site/vendor/OCCT-IMPORT-JS-LICENSE.md
-          cp .site-deps/node_modules/@supabase/supabase-js/LICENSE _site/vendor/SUPABASE-JS-LICENSE.txt
+          if [ -f .site-deps/node_modules/occt-import-js/LICENSE.md ]; then cp .site-deps/node_modules/occt-import-js/LICENSE.md _site/vendor/OCCT-IMPORT-JS-LICENSE.md; fi
+          if [ -f .site-deps/node_modules/@supabase/supabase-js/LICENSE ]; then cp .site-deps/node_modules/@supabase/supabase-js/LICENSE _site/vendor/SUPABASE-JS-LICENSE.txt; fi
 
       - name: Verify deployed viewer assets
         run: |
