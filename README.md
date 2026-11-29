@@ -1,146 +1,116 @@
-# Project Archive — GitHub Pages + Supabase
+# Project Archive
 
-A static engineering portfolio with public project browsing, browser-side code execution, 3D CAD viewing, and owner-only publishing.
+A public engineering and research portfolio with project browsing, owner publishing, browser-based Python execution, HTML simulation previews, and interactive 3D CAD viewing.
 
-## Architecture
+## Current architecture
 
-- **GitHub Pages** hosts the static website.
-- **Supabase Auth** authenticates the one owner account.
+- **GitHub Pages** hosts the static website. The workflow in `.github/workflows/pages.yml` publishes the repository root after each push to `main`.
+- **Supabase Auth** authenticates the configured owner account.
 - **Supabase Postgres** stores project metadata.
 - **Supabase Storage** stores project files.
-- **RLS policies** enforce owner-only insert/update/delete and file uploads. Public visitors can read project metadata and download files from the public bucket.
-- Python/JavaScript/HTML demonstrations execute in the visitor's browser, not on a server.
+- **Supabase Row Level Security (RLS)** allows public reads and restricts project/file writes to the configured owner UID.
+- **Pyodide** runs supported Python scripts in a browser Web Worker. The user's browser does the computation; no Python server is required.
+- **Three.js** renders supported mesh/CAD formats in the browser.
 
-The public Supabase URL and publishable key in `config.js` are expected to be visible. Never put a Supabase `sb_secret_` key or `service_role` key in the website.
+The Supabase URL, publishable key, and owner UID in `config.js` are public client configuration. Never put a Supabase `sb_secret_` key or `service_role` key in this repository.
 
 ---
 
-# Setup — do these in order
+## 1. Verify the Supabase project
 
-## 1. Create the Supabase project
+The current `config.js` already contains a Supabase project URL, publishable key, and configured owner UID.
 
-1. Open https://supabase.com/dashboard.
-2. Create a new project and save its database password securely.
-3. Wait until the project is ready.
+In Supabase Dashboard:
 
-## 2. Create the owner account directly (no invitation email)
+1. Open **Authentication → Users**.
+2. Confirm the intended owner account is `aeroudit@gmail.com`.
+3. Confirm its UID exactly matches `ownerUserId` in `config.js`.
+4. Confirm the account is enabled and has a password.
+5. Do not send the password, access token, or any secret key to anyone.
 
-This build uses a direct email/password account. You do **not** need to edit Supabase email templates or use an invitation link.
+If the account is missing, create it in Supabase Authentication and update `ownerUserId` in `config.js` and the owner UID in `supabase/schema.sql` to the same UID. The website does not create or reveal passwords.
 
-1. In your project, open **Authentication → Users**.
-2. Click **Add user**.
-3. Select **Create new user** (not **Send invitation**).
-4. Enter your owner email and a strong password you choose.
-5. Enable **Auto Confirm User** if the dashboard offers that checkbox.
-6. Create the user.
-7. Copy the user's **UID** from the Users table/details. Keep it for the next steps.
+## 2. Apply the database and storage policies
 
-If you already have a confirmed owner account and know its password, keep it and copy its UID. If you have an old unconfirmed invitation account and your dashboard offers **Create new user**, remove only that old portfolio user and create the replacement with **Auto Confirm User** enabled. Do not delete any other user.
+The SQL file `supabase/schema.sql` has been updated to use the owner UID currently configured in `config.js`.
 
-If your dashboard only offers **Send invitation**, keep the existing account or resend its invitation after you finish Step 9 (the GitHub Pages URL must be in Supabase's allowed redirect URLs). The updated callback handler supports Supabase's standard invitation link; you do not need to customise the email template.
+1. Open **SQL Editor** in the matching Supabase project.
+2. Open `supabase/schema.sql` in this repository.
+3. Confirm the UID in the SQL file matches the intended owner account in **Authentication → Users**.
+4. Run the entire SQL script.
+5. Confirm it completes without errors and that the `projects` table and `project-files` bucket exist.
 
-## 3. Get the Supabase URL and publishable key
+Do not run this SQL against a different Supabase project without first replacing the owner UID and checking the configuration.
 
-1. Open your project dashboard.
-2. Click **Connect** near the top, or open **Project Settings → API Keys**.
-3. Copy the **Project URL**.
-4. Copy the **Publishable key** (usually begins `sb_publishable_`). A legacy `anon` public key is also accepted by Supabase, but use the publishable key when available.
-5. Do not use a Secret key or `service_role` key.
-
-## 4. Fill in `config.js`
-
-Open `config.js` in the project folder and replace the empty strings:
-
-```js
-window.PORTFOLIO_CONFIG = {
-  supabaseUrl: "https://YOUR-PROJECT-REF.supabase.co",
-  supabasePublishableKey: "YOUR_SUPABASE_PUBLISHABLE_KEY",
-  ownerUserId: "YOUR-OWNER-USER-UUID"
-};
-```
-
-Use the exact Project URL, Publishable key and UID copied from your own Supabase project. Do not add extra quotation marks or remove the commas.
-
-## 5. Create the database table and storage policies
-
-1. Open **SQL Editor** in Supabase.
-2. Open `supabase/schema.sql` from this project in a text editor.
-3. Find every occurrence of `YOUR_OWNER_USER_UUID` and replace it with your exact owner UID. Keep the surrounding single quotes in SQL.
-4. Copy the entire edited SQL file into a new Supabase SQL query.
-5. Click **Run**. Confirm the query completes without errors.
-
-The script creates the `public.projects` table, a public `project-files` storage bucket with a 30 MB per-file limit, public read access to project metadata, and owner-only write policies. It is safe to run again after replacing the owner UID if you need to update the policies.
-
-## 6. Disable public account registration
-
-1. Open **Authentication → Sign In / Providers** or **Authentication → Settings** (the label varies with the dashboard version).
-2. Open the Email provider / user sign-up settings.
-3. Turn **Allow new users to sign up** OFF.
-4. Turn anonymous sign-ins OFF if enabled.
-5. Save.
-
-The owner account you created in the dashboard remains able to sign in. Visitors can browse without accounts.
-
-## 7. Upload the complete website to GitHub
-
-1. Create a GitHub repository named `project-archive`.
-2. Extract this ZIP file on your computer.
-3. Open the extracted `project_archive_rebuild` folder.
-4. Upload **all contents inside that folder** to the root of the repository. Do not upload only `index.html`, and do not put the contents inside another nested folder.
-5. Make sure `index.html`, `app.js`, `cad-viewer.js`, `python-worker.js`, `config.js`, `styles.css`, `.nojekyll` and the `supabase` folder are all in the repository root (the SQL file is inside `supabase/`).
-6. Commit the upload.
-
-## 8. Enable GitHub Pages
-
-1. Open your repository **Settings → Pages**.
-2. Under **Build and deployment**, choose **Deploy from a branch**.
-3. Choose branch `main` and folder `/ (root)`.
-4. Save and wait for the deployment to complete.
-5. Open the GitHub Pages URL shown on that page.
-
-GitHub Pages requires `index.html` at the top level of the selected publishing source. The published site is public; do not put private documents in the repository.
-
-## 9. Set the Supabase site URL
+## 3. Configure Supabase Auth URLs
 
 In Supabase, open **Authentication → URL Configuration**.
 
-- **Site URL:** your exact GitHub Pages URL, including the repository path and trailing slash, for example `https://YOUR-NAME.github.io/project-archive/`.
-- **Redirect URLs:** add that same URL. If the dashboard accepts wildcards and your project uses nested routes, you may also add `https://YOUR-NAME.github.io/project-archive/**`.
+- Set **Site URL** to the deployed GitHub Pages URL.
+- Add the same URL to **Redirect URLs**.
+- If wildcard redirects are supported and needed, add the repository's nested path wildcard.
 
-Save the settings. Password reset links use the current page URL as their redirect destination.
+The owner password-recovery flow redirects back to the current site URL.
 
-## 10. Test the owner sign-in
+## 4. Deploy the website
 
-1. Open the published GitHub Pages URL.
-2. Click **Owner sign in**. The sign-in dialog must open even if Supabase is not configured; in that case it displays a helpful setup message.
-3. Enter the email and password you created directly in Supabase.
-4. Click **Sign in**.
-5. On success, the button changes to **Sign out** and **Add project** appears.
-6. Sign out and open the page in an incognito window. Visitors should not see **Add project**.
-7. Sign in again and upload a small test project with a text file. Confirm it appears in an incognito window.
+A GitHub Actions workflow is included at `.github/workflows/pages.yml`.
 
-If sign-in fails, check in this order:
+1. Open this repository's **Settings → Pages**.
+2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+3. Open the **Actions** tab and confirm the workflow named **Deploy Project Archive to GitHub Pages** completes successfully.
+4. Open **Settings → Pages** and use the published URL shown there.
 
-- Does `config.js` on GitHub contain the three correct values? You can inspect `https://YOUR-NAME.github.io/project-archive/config.js` in a browser. This file contains only public configuration.
-- Does `ownerUserId` exactly match Authentication → Users → UID?
-- Does the owner user have a confirmed email and a password?
-- Did the SQL run after replacing the UID in every policy?
-- Is the Supabase project active and does the browser have network access?
-- Open browser developer tools (F12) → Console and note the exact error. Never share passwords, auth tokens, or secret keys.
+Every subsequent push to `main` triggers a new deployment. The repository must remain public for the current GitHub Pages setup. The deployment workflow validates the required entry files and publishes the repository root.
+
+## 5. Test owner access and publishing
+
+1. Open the published website.
+2. Click **Owner sign in**.
+3. Sign in using the confirmed Supabase owner account.
+4. Confirm **Add project** appears.
+5. Upload a small test project containing a text file and an image.
+6. Open the site in a private/incognito browser window and confirm the project and files are publicly visible.
+7. Sign out and confirm the publishing controls disappear.
+
+If owner sign-in or publishing fails, check:
+
+- The Supabase URL and publishable key in `config.js`.
+- The owner UID in `config.js` and every owner policy in `supabase/schema.sql`.
+- Whether the SQL script ran successfully in the same Supabase project.
+- Whether the owner account is confirmed and enabled.
+- The browser console for the exact error.
+
+Never share passwords, access tokens, or secret keys when asking for help.
 
 ---
 
-# File support
+## File and simulation support
 
-- Run in browser: `.py`, `.js`, `.mjs`, `.html` (sandboxed). Python uses Pyodide in a browser worker; the first run may take longer.
-- CAD view: `.stl`, `.obj`, `.ply`, `.3mf`, `.glb`, `.gltf`.
-- STEP/STP files should be exported to STL or GLB before uploading.
-- Documents/data can be attached and downloaded; some file types are previewed as text.
-- Maximum file size: 30 MB each.
+| File type | Current behavior |
+|---|---|
+| `.py` | Runs in a browser Web Worker using Pyodide; supports Python modules and companion text/data files uploaded with the project |
+| `.html` | Runs in a sandboxed browser preview |
+| `.js`, `.mjs` | Source preview; can be launched as part of an uploaded HTML simulation |
+| `.stl`, `.obj`, `.ply`, `.3mf`, `.glb`, `.gltf` | Interactive browser 3D preview |
+| `.step`, `.stp` | Can be stored and downloaded; convert to STL or GLB before browser preview |
+| Images, PDFs, audio, video | Previewed in the browser where supported |
+| `.ipynb` | Download and open in Google Colab or Jupyter; notebooks are not executed by the site |
 
-## Security notes
+The upload limit is 30 MB per file. The browser Python runner has a 15 MB combined limit for companion text/data files. Browser-side Python performance and available packages depend on the visitor's device and on Pyodide package support.
 
-- All project metadata and files in the public bucket are publicly readable by design. Upload only items you intend to publish.
-- Only the exact owner UID is permitted to insert/update/delete project records and upload/update/delete stored files. This is enforced by Supabase RLS, not just by hiding buttons.
-- The owner UID and publishable key are public identifiers, not passwords. The password stays with Supabase Auth.
-- Do not store private data, credentials, or API keys in project source files.
+## Security model
+
+- Project metadata and files in the public bucket are publicly readable. Upload only material intended for public release.
+- Only the configured owner UID can create, update, or delete project records and upload/update/delete project files. Supabase RLS enforces these rules independently of the user interface.
+- The publishable key and owner UID are not passwords. Never put a service-role or secret key in `config.js`.
+- The current site is an owner-published public archive. It does not yet include public member registration or an administrator interface for managing other user accounts.
+- STEP/STP automatic conversion is not yet deployed. A server-side CAD conversion service is required; GitHub Pages alone cannot convert STEP files.
+
+## Known remaining deployment tasks
+
+- Verify the Supabase owner account and apply `supabase/schema.sql`.
+- Set the GitHub Pages source to **GitHub Actions**, then verify the published URL.
+- Test sign-in, file upload, Python execution, and CAD viewing in a real browser.
+- Deploy a secured STEP-to-mesh conversion backend before advertising native STEP/STP preview.
+- Add a secured server-side user-management function before enabling public registration or user administration.
