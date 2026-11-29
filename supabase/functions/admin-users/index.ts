@@ -5,6 +5,7 @@ const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const OWNER_USER_ID = Deno.env.get("OWNER_USER_ID") ?? "";
 const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") ?? "";
+const SITE_URL = Deno.env.get("SITE_URL") ?? "";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
@@ -23,7 +24,7 @@ function json(data: unknown, status = 200) {
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !SUPABASE_SERVICE_ROLE_KEY || !OWNER_USER_ID || !ALLOWED_ORIGIN) {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !SUPABASE_SERVICE_ROLE_KEY || !OWNER_USER_ID || !ALLOWED_ORIGIN || !SITE_URL) {
     return json({ error: "Admin function environment is not configured." }, 503);
   }
   if (request.headers.get("origin") !== ALLOWED_ORIGIN) {
@@ -72,7 +73,7 @@ Deno.serve(async (request: Request) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
     if (email === "aeroudit@gmail.com") return json({ error: "The owner account cannot be invited again." }, 400);
     const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
-      redirectTo: ALLOWED_ORIGIN,
+      redirectTo: SITE_URL,
     });
     if (error) return json({ error: error.message }, 400);
     return json({ invited: true, userId: data.user?.id ?? null });
