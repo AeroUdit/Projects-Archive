@@ -66,7 +66,7 @@ Every subsequent push to `main` triggers a new deployment. The repository must r
 ## 5. Enable member registration and deploy account administration
 
 1. In Supabase, open **Authentication → Sign In / Providers → Email**.
-2. Enable email sign-ups if you want visitors to create accounts. Keep email confirmation enabled where practical.
+2. Enable email sign-ups if you want visitors to create accounts. Keep email confirmation enabled where practical. Configure a custom SMTP provider if you want reliable invitation delivery to arbitrary email addresses.
 3. Keep anonymous sign-ins disabled.
 4. Install the Supabase CLI and link it to this project.
 5. Set the Edge Function secrets from your own terminal (never paste the service-role key into GitHub or the website):
@@ -81,7 +81,7 @@ The service-role key is stored only as a Supabase Edge Function secret. The func
 ## 6. Test owner access and publishing
 
 1. Open the published website.
-2. Click **Owner sign in**.
+2. Click **Account sign in**.
 3. Sign in using the confirmed Supabase owner account.
 4. Confirm **Add project** appears.
 5. Upload a small test project containing a text file and an image.
