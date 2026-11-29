@@ -197,3 +197,19 @@ dialog::backdrop { background: rgba(2,7,11,.78); backdrop-filter: blur(8px); }
   .code-panel.is-simulation .output-wrap { max-height: 56px; min-height: 42px; }
   .code-panel.is-simulation #codeOutput { padding: 5px 12px; }
 }
+
+
+/* Owner account management */
+.invite-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: end; }
+.users-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 13px 0 8px; border-bottom: 1px solid var(--line); color: var(--subtle); font: 8px var(--mono); letter-spacing: .13em; }
+.users-list { display: flex; flex-direction: column; max-height: 340px; overflow: auto; }
+.user-row { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 1px solid var(--line); }
+.user-details { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.user-details strong { color: var(--text); font-size: 11px; overflow-wrap: anywhere; }
+.user-details small { color: var(--subtle); font: 8px var(--mono); letter-spacing: .04em; }
+.danger-text { color: #e79c93; }
+.owner-label { color: var(--accent); font: 8px var(--mono); letter-spacing: .1em; }
+@media (max-width: 650px) {
+  .invite-row { grid-template-columns: 1fr; }
+  .user-row { gap: 8px; flex-wrap: wrap; }
+}
