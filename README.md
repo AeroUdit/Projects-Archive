@@ -72,7 +72,7 @@ Every subsequent push to `main` triggers a new deployment. The repository must r
 5. Set the Edge Function secrets from your own terminal (never paste the service-role key into GitHub or the website):
 
 ```bash
-supabase secrets set SUPABASE_URL="https://YOUR-PROJECT.supabase.co" SUPABASE_ANON_KEY="YOUR-PUBLISHABLE-OR-ANON-KEY" SUPABASE_SERVICE_ROLE_KEY="YOUR-SERVICE-ROLE-KEY" OWNER_USER_ID="YOUR-OWNER-UUID" ALLOWED_ORIGIN="https://aeroudit.github.io"
+supabase secrets set SUPABASE_URL="https://YOUR-PROJECT.supabase.co" SUPABASE_ANON_KEY="YOUR-PUBLISHABLE-OR-ANON-KEY" SUPABASE_SERVICE_ROLE_KEY="YOUR-SERVICE-ROLE-KEY" OWNER_USER_ID="YOUR-OWNER-UUID" ALLOWED_ORIGIN="https://aeroudit.github.io" SITE_URL="https://aeroudit.github.io/Projects-Archive/"
 supabase functions deploy admin-users --project-ref YOUR-PROJECT-REF
 ```
 
