@@ -333,14 +333,14 @@ function updateAuthUi() {
   // of silently disabling the only route to diagnostics.
   button.disabled = false;
   if (!cloudEnabled) {
-    button.textContent = "Owner sign in";
-    button.title = "Open owner sign-in and configuration status";
+    button.textContent = "Account sign in";
+    button.title = "Open account sign-in and configuration status";
   } else if (currentUser) {
     button.textContent = "Sign out";
     button.title = isAdmin() ? "Signed in as the owner" : "Sign out";
   } else {
-    button.textContent = "Owner sign in";
-    button.title = "Sign in using the owner email and password";
+    button.textContent = "Account sign in";
+    button.title = "Sign in to your account";
   }
   addButton.classList.toggle("hidden", !isAdmin());
   addButton.disabled = !isAdmin();
@@ -1028,20 +1028,60 @@ function wireEvents() {
         password: String(data.get("password"))
       });
       if (error) throw error;
-      const configuredOwnerId = String(window.PORTFOLIO_CONFIG?.ownerUserId || "").trim();
-      if (!authData?.user?.id || authData.user.id !== configuredOwnerId) {
-        await cloudClient.auth.signOut();
-        throw new Error("This account is not authorised to upload to this portfolio.");
-      }
+      if (!authData?.user?.id) throw new Error("Supabase did not return a valid user session.");
       $("#authDialog").close();
       event.currentTarget.reset();
-      showToast("Owner sign-in successful. Upload controls are now available.");
+      showToast(authData.user.id === String(window.PORTFOLIO_CONFIG?.ownerUserId || "").trim()
+        ? "Owner sign-in successful. Publishing controls are available."
+        : "Account sign-in successful. Public archive access is available.");
       updateAuthUi();
     } catch (error) {
       $("#authError").textContent = error.message || "Sign-in failed.";
     } finally {
       submitButton.disabled = false;
       submitButton.textContent = "Sign in";
+    }
+  });
+  $("#createAccountButton").addEventListener("click", async () => {
+    $("#authError").textContent = "";
+    if (!cloudEnabled || !cloudClient) {
+      $("#authError").textContent = cloudInitError || "Supabase is not connected. Check config.js and reload.";
+      return;
+    }
+    const email = String($("#authForm").elements.email.value || "").trim();
+    const password = String($("#authForm").elements.password.value || "");
+    if (!email) {
+      $("#authError").textContent = "Enter your email address first.";
+      return;
+    }
+    if (password.length < 10) {
+      $("#authError").textContent = "Choose a password with at least 10 characters.";
+      return;
+    }
+    const button = $("#createAccountButton");
+    button.disabled = true;
+    button.textContent = "Creating account…";
+    try {
+      const { data, error } = await cloudClient.auth.signUp({
+        email,
+        password,
+        options: { emailRedirectTo: window.location.href }
+      });
+      if (error) throw error;
+      if (data?.session && data?.user) {
+        currentUser = data.user;
+        updateAuthUi();
+        $("#authDialog").close();
+        showToast("Account created and signed in. Project publishing remains owner-only.");
+      } else {
+        $("#authMessage").textContent = "Account request received. Check your email to confirm the address, then sign in.";
+        showToast("Check your email to confirm your new account.");
+      }
+    } catch (error) {
+      $("#authError").textContent = error.message || "Could not create the account.";
+    } finally {
+      button.disabled = false;
+      button.textContent = "Create account";
     }
   });
   $("#forgotPasswordButton").addEventListener("click", async () => {
