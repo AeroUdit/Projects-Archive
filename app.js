@@ -53,6 +53,9 @@ let cadViewerClassPromise = null;
 let activePreviewObjectUrl = null;
 let cloudInitError = "";
 let toastTimer = null;
+let pythonWorker = null;
+let pythonRequestSequence = 0;
+const pythonPendingRuns = new Map();
 
 function extOf(name = "") { return name.includes(".") ? name.split(".").pop().toLowerCase() : ""; }
 function mimeTypeForFile(file) {
@@ -63,7 +66,7 @@ function mimeTypeForFile(file) {
     svg: "image/svg+xml", bmp: "image/bmp", avif: "image/avif", mp4: "video/mp4", webm: "video/webm",
     ogv: "video/ogg", mov: "video/quicktime", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg",
     m4a: "audio/mp4", pdf: "application/pdf", html: "text/html", js: "text/javascript", mjs: "text/javascript",
-    py: "text/x-python", css: "text/css", json: "application/json", stl: "model/stl", glb: "model/gltf-binary",
+    py: "text/x-python", css: "text/css", json: "application/json", stl: "model/stl", step: "model/step", stp: "model/step", glb: "model/gltf-binary",
     gltf: "model/gltf+json", obj: "text/plain", ply: "application/octet-stream", "3mf": "model/3mf"
   };
   return types[ext] || "application/octet-stream";
@@ -470,28 +473,23 @@ async function selectFile(file, button) {
     const isNotebook = ext === "ipynb";
     $("#codePanel").classList.toggle("is-simulation", isHtml);
     $("#editorFilename").textContent = file.name;
-    $("#editorLanguage").textContent = isHtml ? "BROWSER SIMULATION · HTML" : ext.toUpperCase();
+    $("#editorLanguage").textContent = isHtml ? "BROWSER SIMULATION · HTML" : isPython ? "PYTHON · WEBASSEMBLY" : ext.toUpperCase();
     $("#codeEditor").value = "Loading file…";
     $("#codeEditor").readOnly = true;
     $("#plotOutput").replaceChildren();
     $("#htmlPreview").classList.add("hidden");
-    $("#runnerControls").classList.toggle("hidden", !isHtml);
-    $("#runCodeButton").textContent = "▶ Run simulation";
+    $("#runnerControls").classList.toggle("hidden", !(isHtml || isPython));
+    $("#runCodeButton").textContent = isPython ? "▶ Run Python" : "▶ Run simulation";
     $("#runCodeButton").disabled = false;
     $("#stopCodeButton").disabled = true;
-    $("#runnerNote").textContent = "Runs locally in the visitor's browser.";
+    $("#runnerNote").textContent = isPython
+      ? "Python runs in your browser; the first run downloads the runtime."
+      : "Runs locally in the visitor's browser.";
 
     if (isHtml) {
       showOutput("This is a browser-native simulation. Press Run simulation to launch it in an isolated preview. Upload any companion JavaScript/CSS/assets with this project and reference them by filename.");
     } else if (isPython) {
-      showOutput("Python source preview only. This portfolio does not execute Python. Visitors can download this file and run it locally or in a separate Python notebook environment.");
-      const colab = document.createElement("a");
-      colab.className = "text-button";
-      colab.href = "https://colab.research.google.com/";
-      colab.target = "_blank";
-      colab.rel = "noopener noreferrer";
-      colab.textContent = "Open Google Colab";
-      $("#workspaceActions").append(colab);
+      showOutput("Python is executable in the browser using Pyodide/WebAssembly. Press Run Python. Supporting .py, .csv, .tsv, .json, .txt and .md files in this project are made available to the script.");
     } else if (isNotebook) {
       showOutput("Jupyter notebook file. Download it and open it in Google Colab or Jupyter. The portfolio does not execute notebooks itself.");
       const colab = document.createElement("a");
@@ -617,6 +615,15 @@ function showOutput(text, isError = false) {
   $("#codeOutput").style.color = isError ? "#ffaaa1" : "#a9c1b8";
 }
 function stopExecution() {
+  if (pythonWorker && pythonPendingRuns.size) {
+    const worker = pythonWorker;
+    pythonWorker = null;
+    worker.terminate();
+    for (const pending of pythonPendingRuns.values()) {
+      pending.reject(new Error("Python execution stopped by the user."));
+    }
+    pythonPendingRuns.clear();
+  }
   const preview = $("#htmlPreview");
   if (preview) {
     preview.srcdoc = "";
@@ -627,7 +634,7 @@ function stopExecution() {
   const runButton = $("#runCodeButton");
   if (runButton) runButton.disabled = false;
   const note = $("#runnerNote");
-  if (note) note.textContent = "Simulation stopped. Run it again when ready.";
+  if (note) note.textContent = "Execution stopped. Run it again when ready.";
 }
 function injectSimulationBootstrap(html, baseUrl) {
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri https: blob:; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https: blob:; style-src 'unsafe-inline' https:; img-src data: blob: https:; media-src data: blob: https:; connect-src https: wss:; font-src data: https:; worker-src blob: https:; frame-src https:; form-action 'none'; object-src 'none';">`;
@@ -637,13 +644,106 @@ function injectSimulationBootstrap(html, baseUrl) {
   if (/<html\b[^>]*>/i.test(html)) return html.replace(/<html\b[^>]*>/i, (match) => `${match}<head>${injected}</head>`);
   return `<!doctype html><html><head><meta charset="utf-8">${injected}</head><body>${html}</body></html>`;
 }
+function ensurePythonWorker() {
+  if (pythonWorker) return pythonWorker;
+  const worker = new Worker("./python-worker.js", { type: "module" });
+  worker.addEventListener("message", (event) => {
+    const data = event.data || {};
+    const pending = pythonPendingRuns.get(data.requestId);
+    if (!pending) return;
+    if (data.type === "status") {
+      if (currentFile === pending.file) $("#runnerNote").textContent = data.message || "Running Python…";
+      return;
+    }
+    pythonPendingRuns.delete(data.requestId);
+    if (data.ok) pending.resolve(data.payload || {});
+    else pending.reject(new Error(data.error || "Python execution failed."));
+  });
+  worker.addEventListener("error", (event) => {
+    const error = new Error(event.message || "The Python worker failed to load.");
+    for (const pending of pythonPendingRuns.values()) pending.reject(error);
+    pythonPendingRuns.clear();
+    worker.terminate();
+    if (pythonWorker === worker) pythonWorker = null;
+  });
+  pythonWorker = worker;
+  return worker;
+}
+
+async function runPythonSelected() {
+  const file = currentFile;
+  if (!file || extOf(file.name) !== "py") return;
+  const runButton = $("#runCodeButton");
+  const stopButton = $("#stopCodeButton");
+  runButton.disabled = true;
+  stopButton.disabled = false;
+  $("#plotOutput").replaceChildren();
+  showOutput("Preparing the Python environment…");
+  $("#runnerNote").textContent = "Loading the browser-based Python runtime.";
+
+  try {
+    const code = $("#codeEditor").value;
+    if (!code.trim()) throw new Error("The selected Python file is empty.");
+
+    // Include sibling source/data files so multi-file projects can import
+    // modules such as constants.py and dynamics.py or read CSV/JSON data.
+    const companionExtensions = new Set(["py", "csv", "tsv", "json", "txt", "md"]);
+    const companionFiles = [];
+    let companionBytes = 0;
+    for (const candidate of currentProject?.files || []) {
+      if (candidate === file || (candidate.id && candidate.id === file.id) || candidate.name === file.name) continue;
+      if (!companionExtensions.has(extOf(candidate.name))) continue;
+      const blob = await getFileBlob(candidate);
+      companionBytes += blob.size || 0;
+      if (companionBytes > 15 * 1024 * 1024) {
+        throw new Error("Supporting text/data files exceed the 15 MB combined browser-runner limit. Remove some files or split the dataset.");
+      }
+      companionFiles.push({ name: candidate.name, content: await blob.text() });
+    }
+    if (currentFile !== file) return;
+
+    const requestId = "python-" + (++pythonRequestSequence);
+    const worker = ensurePythonWorker();
+    const payload = await new Promise((resolve, reject) => {
+      pythonPendingRuns.set(requestId, { resolve, reject, file });
+      worker.postMessage({ requestId, code, entryFileName: file.name, files: companionFiles });
+    });
+
+    if (currentFile !== file) return;
+    showOutput(payload.stdout || "Execution completed. The script did not print text output.");
+    for (const [index, plot] of (payload.plots || []).entries()) {
+      const image = document.createElement("img");
+      image.alt = "Python plot " + (index + 1);
+      image.src = "data:image/png;base64," + plot;
+      $("#plotOutput").append(image);
+    }
+    $("#runnerNote").textContent = "Python finished in this browser. No server-side Python execution was used.";
+  } catch (error) {
+    if (currentFile !== file) return;
+    if ((error.message || "").includes("stopped by the user")) {
+      showOutput("Python execution stopped.");
+      $("#runnerNote").textContent = "Execution stopped.";
+    } else {
+      showOutput(error.message || String(error), true);
+      $("#runnerNote").textContent = "Python execution failed.";
+    }
+  } finally {
+    if (currentFile === file) {
+      runButton.disabled = false;
+      stopButton.disabled = true;
+    }
+  }
+}
+
 async function runSelectedCode() {
   if (!currentFile) return;
   const ext = extOf(currentFile.name);
+  if (ext === "py") {
+    await runPythonSelected();
+    return;
+  }
   if (ext !== "html") {
-    showOutput(ext === "py"
-      ? "Python is provided as source code only. Download it to run locally or use a separate Python notebook environment. Interactive simulations on this portfolio should be uploaded as HTML/JavaScript."
-      : "Select the project's HTML entry file to run the browser simulation.", true);
+    showOutput("Select an HTML simulation or Python source file to run it in the browser.", true);
     return;
   }
   const code = $("#codeEditor").value;
