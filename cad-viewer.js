@@ -46,8 +46,8 @@ async function parseStepFile(buffer, filename) {
     result = occt.ReadStepFile(new Uint8Array(buffer), {
       linearUnit: "millimeter",
       linearDeflectionType: "bounding_box_ratio",
-      linearDeflection: 0.01,
-      angularDeflection: 0.5
+      linearDeflection: 0.001,
+      angularDeflection: 0.2
     });
   } catch (error) {
     throw new Error(`STEP parsing failed: ${error.message || String(error)}`);
