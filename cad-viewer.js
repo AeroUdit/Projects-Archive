@@ -6,31 +6,44 @@ import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
 import { ThreeMFLoader } from "three/addons/loaders/3MFLoader.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
+const OCCT_LOCAL_BASE = new URL("./vendor/occt/", import.meta.url).href;
 const OCCT_CDN_BASE = "https://cdn.jsdelivr.net/npm/occt-import-js@0.0.23/dist/";
 let occtModulePromise = null;
+
+async function loadOcctFromBase(base) {
+  if (typeof window.occtimportjs !== "function") {
+    await new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = `${base}occt-import-js.js`;
+      script.async = true;
+      script.onload = () => {
+        if (typeof window.occtimportjs === "function") resolve();
+        else reject(new Error("The Open CASCADE loader did not expose its initializer."));
+      };
+      script.onerror = () => {
+        script.remove();
+        reject(new Error(`Could not load the Open CASCADE loader from ${base}`));
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return window.occtimportjs({
+    locateFile: (path) => path.endsWith(".wasm") ? `${base}${path}` : `${base}${path}`
+  });
+}
 
 async function getOcctModule() {
   if (!occtModulePromise) {
     occtModulePromise = (async () => {
-      if (typeof window.occtimportjs !== "function") {
-        await new Promise((resolve, reject) => {
-          const script = document.createElement("script");
-          script.src = `${OCCT_CDN_BASE}occt-import-js.js`;
-          script.async = true;
-          script.onload = () => {
-            if (typeof window.occtimportjs === "function") resolve();
-            else reject(new Error("The STEP engine loaded, but its initializer was not found."));
-          };
-          script.onerror = () => {
-            script.remove();
-            reject(new Error("The STEP engine could not be downloaded. Check your internet connection and reload the page."));
-          };
-          document.head.appendChild(script);
-        });
+      const errors = [];
+      for (const base of [OCCT_LOCAL_BASE, OCCT_CDN_BASE]) {
+        try {
+          return await loadOcctFromBase(base);
+        } catch (error) {
+          errors.push(error?.message || String(error));
+        }
       }
-      return window.occtimportjs({
-        locateFile: (path) => path.endsWith(".wasm") ? `${OCCT_CDN_BASE}${path}` : path
-      });
+      throw new Error(`Open CASCADE could not be initialized. Self-hosted viewer assets and the fallback CDN both failed. ${errors.join(" | ")}`);
     })().catch((error) => {
       occtModulePromise = null;
       throw error;
@@ -39,26 +52,35 @@ async function getOcctModule() {
   return occtModulePromise;
 }
 
-async function parseStepFile(buffer, filename) {
+async function parseExchangeFile(buffer, filename, extension) {
   const occt = await getOcctModule();
+  const options = {
+    linearUnit: "millimeter",
+    linearDeflectionType: "bounding_box_ratio",
+    linearDeflection: 0.001,
+    angularDeflection: 0.2
+  };
+  const parser = extension === "step" || extension === "stp"
+    ? occt.ReadStepFile
+    : extension === "iges" || extension === "igs"
+      ? occt.ReadIgesFile
+      : occt.ReadBrepFile;
+  if (typeof parser !== "function") {
+    throw new Error(`The Open CASCADE package does not expose a reader for .${extension} files.`);
+  }
   let result;
   try {
-    result = occt.ReadStepFile(new Uint8Array(buffer), {
-      linearUnit: "millimeter",
-      linearDeflectionType: "bounding_box_ratio",
-      linearDeflection: 0.001,
-      angularDeflection: 0.2
-    });
+    result = parser(new Uint8Array(buffer), options);
   } catch (error) {
-    throw new Error(`STEP parsing failed: ${error.message || String(error)}`);
+    throw new Error(`CAD exchange-file parsing failed: ${error.message || String(error)}`);
   }
 
   if (!result?.success || !Array.isArray(result.meshes) || result.meshes.length === 0) {
-    throw new Error("The STEP file did not produce any displayable solids. Re-export it as STEP AP214/AP242 or upload an STL/GLB export.");
+    throw new Error("The CAD file did not produce displayable solids. Re-export it as STEP AP214/AP242, IGES, STL or GLB.");
   }
 
   const group = new THREE.Group();
-  group.name = filename || "STEP model";
+  group.name = filename || "CAD model";
   let meshCount = 0;
 
   for (const sourceMesh of result.meshes) {
@@ -92,7 +114,7 @@ async function parseStepFile(buffer, filename) {
   }
 
   if (meshCount === 0) {
-    throw new Error("The STEP file was read, but no renderable triangles were produced. Try exporting the part as STL or GLB.");
+    throw new Error("The CAD file was read, but no renderable triangles were produced. Try exporting the model as STL or GLB.");
   }
   return group;
 }
@@ -190,10 +212,10 @@ export class CadViewer {
       const loader = new GLTFLoader();
       const parsed = await new Promise((resolve, reject) => loader.parse(buffer, "", (gltf) => resolve(gltf), reject));
       object = parsed.scene;
-    } else if (ext === "step" || ext === "stp") {
-      object = await parseStepFile(buffer, file.name);
+    } else if (["step", "stp", "iges", "igs", "brep", "brp"].includes(ext)) {
+      object = await parseExchangeFile(buffer, file.name, ext);
     } else {
-      throw new Error(`.${ext} is not supported. Export the model as STEP, STL or GLB, then upload the exported file.`);
+      throw new Error(`.${ext} is not supported. Upload a supported STEP, IGES, BREP, STL or GLB export.`);
     }
     object.traverse((node) => {
       if (node.isMesh) {
