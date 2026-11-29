@@ -44,7 +44,6 @@ jobs:
           source += """
           const t = makeT(20260818).trajectory;
           const a = makeA(20260819).trajectory;
-          const norm = v => Math.hypot(...v);
           for (const [name, trajectory] of [["ESPDI-T", t], ["ESPDI-A", a]]) {
             const finalPositionError = norm(trajectory.r[trajectory.r.length - 1]);
             const finalSpeed = norm(trajectory.v[trajectory.v.length - 1]);
