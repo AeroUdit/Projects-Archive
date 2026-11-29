@@ -7,5 +7,7 @@
 window.PORTFOLIO_CONFIG = {
   supabaseUrl: "https://prcxbhfuvkqemdfyezpm.supabase.co",
   supabasePublishableKey: "sb_publishable_bzMTlINneCLrazDWOj4rWQ_cnr4Jo7B",
-  ownerUserId: "7086c4e1-5684-4b52-868b-42b99c6d9f83"
+  ownerUserId: "7086c4e1-5684-4b52-868b-42b99c6d9f83",
+  // Set this after deploying cad-converter; leave empty to store STEP files without preview conversion.
+  cadConverterUrl: ""
 };
