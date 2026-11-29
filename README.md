@@ -10,7 +10,7 @@ A public engineering and research portfolio with project browsing, owner publish
 - **Supabase Storage** stores project files.
 - **Supabase Row Level Security (RLS)** allows public reads and restricts project/file writes to the configured owner UID.
 - **Pyodide** runs supported Python scripts in a browser Web Worker. The user's browser does the computation; no Python server is required.
-- **Three.js** renders supported mesh/CAD formats in the browser and provides a separate CSV trajectory viewer.
+- **Three.js** renders supported mesh/CAD formats in the browser. **Open CASCADE WebAssembly (`occt-import-js`)** parses STEP/STP files locally in the visitor's browser; no separate STEP-conversion service is required for viewing. The site also provides a separate CSV trajectory viewer.
 
 The Supabase URL, publishable key, and owner UID in `config.js` are public client configuration. Never put a Supabase `sb_secret_` key or `service_role` key in this repository.
 
@@ -123,7 +123,7 @@ The upload limit is 30 MB per file. The browser Python runner has a 15 MB combin
 - Only the configured owner UID can create, update, or delete project records and upload/update/delete project files. Supabase RLS enforces these rules independently of the user interface.
 - The publishable key and owner UID are not passwords. Never put a service-role or secret key in `config.js`.
 - The site includes member registration/sign-in UI and an owner account-management panel. These require email sign-ups to be enabled and the `admin-users` Edge Function to be deployed with the secrets above.
-- The STEP/STP converter source is in `cad-converter/`. It must be deployed separately and its base URL set in `config.js` as `cadConverterUrl`; GitHub Pages alone cannot convert STEP files.
+- STEP/STP viewing uses the browser-side Open CASCADE WebAssembly importer. The optional Docker converter in `cad-converter/` is not required for viewing.
 
 ## Known remaining deployment tasks
 
