@@ -93,7 +93,7 @@ Never share passwords, access tokens, or secret keys when asking for help.
 | `.html` | Runs in a sandboxed browser preview |
 | `.js`, `.mjs` | Source preview; can be launched as part of an uploaded HTML simulation |
 | `.stl`, `.obj`, `.ply`, `.3mf`, `.glb`, `.gltf` | Interactive browser 3D preview |
-| `.step`, `.stp` | Can be stored and downloaded; convert to STL or GLB before browser preview |
+| `.step`, `.stp` | Stored and downloadable; when the secured converter is deployed and configured, an STL preview copy is generated automatically |
 | Images, PDFs, audio, video | Previewed in the browser where supported |
 | `.ipynb` | Download and open in Google Colab or Jupyter; notebooks are not executed by the site |
 
@@ -105,12 +105,12 @@ The upload limit is 30 MB per file. The browser Python runner has a 15 MB combin
 - Only the configured owner UID can create, update, or delete project records and upload/update/delete project files. Supabase RLS enforces these rules independently of the user interface.
 - The publishable key and owner UID are not passwords. Never put a service-role or secret key in `config.js`.
 - The current site is an owner-published public archive. It does not yet include public member registration or an administrator interface for managing other user accounts.
-- STEP/STP automatic conversion is not yet deployed. A server-side CAD conversion service is required; GitHub Pages alone cannot convert STEP files.
+- The STEP/STP converter source is in `cad-converter/`. It must be deployed separately and its base URL set in `config.js` as `cadConverterUrl`; GitHub Pages alone cannot convert STEP files.
 
 ## Known remaining deployment tasks
 
 - Verify the Supabase owner account and apply `supabase/schema.sql`.
 - Set the GitHub Pages source to **GitHub Actions**, then verify the published URL.
 - Test sign-in, file upload, Python execution, and CAD viewing in a real browser.
-- Deploy a secured STEP-to-mesh conversion backend before advertising native STEP/STP preview.
+- Deploy the Docker service in `cad-converter/`, set its environment variables, and configure `cadConverterUrl` before advertising automatic STEP/STP preview.
 - Add a secured server-side user-management function before enabling public registration or user administration.
