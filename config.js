@@ -5,7 +5,7 @@
   NEVER put an sb_secret_ key or service_role key in this file.
 */
 window.PORTFOLIO_CONFIG = {
-  supabaseUrl: "https://spkkmrxrqzafzxgzjbyw.supabase.co",
-  supabasePublishableKey: "sb_publishable_PEjIWhBbv8gM1GaNEY4rbw_-ZNx97zv",
-  ownerUserId: "eb1061e6-1528-4915-ab19-6b713bee8949"
+  supabaseUrl: "https://prcxbhfuvkqemdfyezpm.supabase.co",
+  supabasePublishableKey: "sb_publishable_bzMTlINneCLrazDWOj4rWQ_cnr4Jo7B",
+  ownerUserId: "7086c4e1-5684-4b52-868b-42b99c6d9f83"
 };
