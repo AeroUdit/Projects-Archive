@@ -1,0 +1,72 @@
+name: Validate Project Archive
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check site JavaScript syntax
+        run: |
+          node --check app.js
+          node --check config.js
+          node --check --input-type=module < cad-viewer.js
+          node --check --input-type=module < trajectory-viewer.js
+
+      - name: Check the ESPDI browser simulation and terminal conditions
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("simulations/espdi-t-a.html").read_text()
+          match = re.search(r"<script>([\\s\\S]*?)</script>", html)
+          if not match:
+              raise SystemExit("The ESPDI simulation script was not found.")
+          source = match.group(1)
+          source = source.replace(
+              'initPanel("T",seed=>makeT(seed));\ninitPanel("A",seed=>makeA(seed));',
+              ""
+          )
+          source += """
+          const t = makeT(20260818).trajectory;
+          const a = makeA(20260819).trajectory;
+          const norm = v => Math.hypot(...v);
+          for (const [name, trajectory] of [["ESPDI-T", t], ["ESPDI-A", a]]) {
+            const finalPositionError = norm(trajectory.r[trajectory.r.length - 1]);
+            const finalSpeed = norm(trajectory.v[trajectory.v.length - 1]);
+            if (!trajectory.success || finalPositionError > 0.1 || finalSpeed > 0.01) {
+              throw new Error(name + " failed terminal-state validation.");
+            }
+          }
+          console.log("ESPDI-T and ESPDI-A default-seed terminal checks passed.");
+          """
+          Path("/tmp/espdi-validation.js").write_text(source)
+          PY
+          node --check /tmp/espdi-validation.js
+          node /tmp/espdi-validation.js
+
+      - name: Verify self-hostable dependency package paths
+        run: |
+          npm install --prefix .test-deps --no-save --ignore-scripts --no-package-lock \
+            three@0.187.0 \
+            occt-import-js@0.0.23 \
+            @supabase/supabase-js@2.119.2
+          test -s .test-deps/node_modules/three/build/three.module.js
+          test -s .test-deps/node_modules/three/examples/jsm/controls/OrbitControls.js
+          test -s .test-deps/node_modules/occt-import-js/dist/occt-import-js.js
+          test -s .test-deps/node_modules/occt-import-js/dist/occt-import-js.wasm
+          test -s .test-deps/node_modules/@supabase/supabase-js/dist/umd/supabase.js
