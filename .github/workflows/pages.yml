@@ -36,6 +36,18 @@ jobs:
           node --check python-worker.js
           node --check --input-type=module < cad-viewer.js
           node --check config.js
+      - name: Validate Python service syntax
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          compile(Path("cad-converter/app.py").read_text(), "cad-converter/app.py", "exec")
+          PY
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Validate Supabase Edge Function
+        run: deno check --no-lock supabase/functions/admin-users/index.ts
       - name: Upload static site
         uses: actions/upload-pages-artifact@v3
         with:
