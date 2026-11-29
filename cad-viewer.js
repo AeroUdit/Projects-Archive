@@ -6,6 +6,97 @@ import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
 import { ThreeMFLoader } from "three/addons/loaders/3MFLoader.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
+const OCCT_CDN_BASE = "https://cdn.jsdelivr.net/npm/occt-import-js@0.0.23/dist/";
+let occtModulePromise = null;
+
+async function getOcctModule() {
+  if (!occtModulePromise) {
+    occtModulePromise = (async () => {
+      if (typeof window.occtimportjs !== "function") {
+        await new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = `${OCCT_CDN_BASE}occt-import-js.js`;
+          script.async = true;
+          script.onload = () => {
+            if (typeof window.occtimportjs === "function") resolve();
+            else reject(new Error("The STEP engine loaded, but its initializer was not found."));
+          };
+          script.onerror = () => {
+            script.remove();
+            reject(new Error("The STEP engine could not be downloaded. Check your internet connection and reload the page."));
+          };
+          document.head.appendChild(script);
+        });
+      }
+      return window.occtimportjs({
+        locateFile: (path) => path.endsWith(".wasm") ? `${OCCT_CDN_BASE}${path}` : path
+      });
+    })().catch((error) => {
+      occtModulePromise = null;
+      throw error;
+    });
+  }
+  return occtModulePromise;
+}
+
+async function parseStepFile(buffer, filename) {
+  const occt = await getOcctModule();
+  let result;
+  try {
+    result = occt.ReadStepFile(new Uint8Array(buffer), {
+      linearUnit: "millimeter",
+      linearDeflectionType: "bounding_box_ratio",
+      linearDeflection: 0.01,
+      angularDeflection: 0.5
+    });
+  } catch (error) {
+    throw new Error(`STEP parsing failed: ${error.message || String(error)}`);
+  }
+
+  if (!result?.success || !Array.isArray(result.meshes) || result.meshes.length === 0) {
+    throw new Error("The STEP file did not produce any displayable solids. Re-export it as STEP AP214/AP242 or upload an STL/GLB export.");
+  }
+
+  const group = new THREE.Group();
+  group.name = filename || "STEP model";
+  let meshCount = 0;
+
+  for (const sourceMesh of result.meshes) {
+    const positions = sourceMesh.attributes?.position?.array;
+    const indices = sourceMesh.index?.array;
+    if (!positions || positions.length < 9 || !indices || indices.length < 3) continue;
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    if (sourceMesh.attributes?.normal?.array?.length) {
+      geometry.setAttribute("normal", new THREE.Float32BufferAttribute(sourceMesh.attributes.normal.array, 3));
+    } else {
+      geometry.computeVertexNormals();
+    }
+    geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(indices), 1));
+    geometry.computeBoundingSphere();
+
+    const rgb = Array.isArray(sourceMesh.color) && sourceMesh.color.length >= 3
+      ? sourceMesh.color
+      : [0.61, 0.72, 0.80];
+    const material = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(rgb[0], rgb[1], rgb[2]),
+      metalness: 0.25,
+      roughness: 0.48,
+      side: THREE.DoubleSide
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = sourceMesh.name || `Solid ${meshCount + 1}`;
+    group.add(mesh);
+    meshCount += 1;
+  }
+
+  if (meshCount === 0) {
+    throw new Error("The STEP file was read, but no renderable triangles were produced. Try exporting the part as STL or GLB.");
+  }
+  return group;
+}
+
 export class CadViewer {
   constructor(container) {
     this.container = container;
@@ -99,8 +190,10 @@ export class CadViewer {
       const loader = new GLTFLoader();
       const parsed = await new Promise((resolve, reject) => loader.parse(buffer, "", (gltf) => resolve(gltf), reject));
       object = parsed.scene;
+    } else if (ext === "step" || ext === "stp") {
+      object = await parseStepFile(buffer, file.name);
     } else {
-      throw new Error(`.${ext} is not directly viewable here. Export STEP/STP as STL or GLB, then upload the exported file.`);
+      throw new Error(`.${ext} is not supported. Export the model as STEP, STL or GLB, then upload the exported file.`);
     }
     object.traverse((node) => {
       if (node.isMesh) {
