@@ -32,6 +32,7 @@
       <div class="top-actions">
         <span class="mode-pill" id="storageMode">SETUP REQUIRED</span>
         <button class="button button-quiet hidden" id="setPasswordButton" type="button">Set password</button>
+        <button class="button button-quiet hidden" id="manageUsersButton" type="button">Manage users</button>
         <button class="button button-quiet" id="authButton" type="button">Owner sign in</button>
         <button class="button button-primary hidden" id="addProjectButton" type="button">＋ Add project</button>
       </div>
@@ -163,6 +164,22 @@
       <div class="form-footer"><span id="authMessage">Account access · project publishing is owner-only.</span><button class="button button-primary" type="submit">Sign in</button></div>
       <div class="form-error" id="authError" role="alert"></div>
     </form>
+  </dialog>
+
+  <!-- Owner-only account management dialog; actions are executed by a Supabase Edge Function. -->
+  <dialog class="form-dialog" id="usersDialog">
+    <div class="form-dialog-heading">
+      <div><div class="eyebrow"><span class="eyebrow-line"></span> OWNER ADMINISTRATION</div><h2>Manage accounts<span class="heading-dot">.</span></h2></div>
+      <button class="icon-button" id="closeUsersDialog" type="button" aria-label="Close">✕</button>
+    </div>
+    <p class="auth-intro">Invite users, suspend or restore access, and remove accounts. The owner account is protected from these actions.</p>
+    <div class="invite-row">
+      <label class="field">Invite by email<input id="inviteUserEmail" type="email" placeholder="person@example.com"></label>
+      <button class="button button-primary" id="inviteUserButton" type="button">Send invite</button>
+    </div>
+    <div class="users-toolbar"><span>REGISTERED ACCOUNTS</span><button class="text-button" id="refreshUsersButton" type="button">Refresh</button></div>
+    <div id="usersList" class="users-list" aria-live="polite">Open this panel to load accounts.</div>
+    <div class="form-error" id="usersError" role="alert"></div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
