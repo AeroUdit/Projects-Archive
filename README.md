@@ -10,7 +10,7 @@ A public engineering and research portfolio with project browsing, owner publish
 - **Supabase Storage** stores project files.
 - **Supabase Row Level Security (RLS)** allows public reads and restricts project/file writes to the configured owner UID.
 - **Pyodide** runs supported Python scripts in a browser Web Worker. The user's browser does the computation; no Python server is required.
-- **Three.js** renders supported mesh/CAD formats in the browser.
+- **Three.js** renders supported mesh/CAD formats in the browser and provides a separate CSV trajectory viewer.
 
 The Supabase URL, publishable key, and owner UID in `config.js` are public client configuration. Never put a Supabase `sb_secret_` key or `service_role` key in this repository.
 
@@ -106,11 +106,14 @@ Never share passwords, access tokens, or secret keys when asking for help.
 |---|---|
 | `.py` | Runs in a browser Web Worker using Pyodide; supports Python modules and companion text/data files uploaded with the project |
 | `.html` | Runs in a sandboxed browser preview |
+| CSV trajectory exports | Open `trajectory-viewer.html` to inspect one or two CSV paths, ignition markers and telemetry. This is a data viewer, not the ESPDI solver or optimizer. |
 | `.js`, `.mjs` | Source preview; can be launched as part of an uploaded HTML simulation |
 | `.stl`, `.obj`, `.ply`, `.3mf`, `.glb`, `.gltf` | Interactive browser 3D preview |
 | `.step`, `.stp` | Stored and downloadable; when the secured converter is deployed and configured, an STL preview copy is generated automatically |
 | Images, PDFs, audio, video | Previewed in the browser where supported |
 | `.ipynb` | Download and open in Google Colab or Jupyter; notebooks are not executed by the site |
+
+The trajectory viewer expects `x,y,z` columns; optional columns are `time`, `vx`, `vy`, `vz`, `mass`, `thrust`, and `phase`. It maps CSV z to vertical altitude and draws the landing-pad cross at the origin. The viewer does not calculate guidance or generate optimizer results.
 
 The upload limit is 30 MB per file. The browser Python runner has a 15 MB combined limit for companion text/data files. Browser-side Python performance and available packages depend on the visitor's device and on Pyodide package support.
 
