@@ -85,6 +85,16 @@ self.addEventListener("message", async (event) => {
     }
 
     pyodide.FS.mkdirTree(PROJECT_DIR);
+    // Clear files from the previous run so imports/data cannot leak between projects.
+    for (const name of pyodide.FS.readdir(PROJECT_DIR)) {
+      if (name === "." || name === "..") continue;
+      const stalePath = `${PROJECT_DIR}/${name}`;
+      try {
+        pyodide.FS.unlink(stalePath);
+      } catch (_) {
+        try { pyodide.FS.rmdir(stalePath); } catch (_) {}
+      }
+    }
     pyodide.FS.chdir(PROJECT_DIR);
     for (const item of companions) {
       pyodide.FS.writeFile(`${PROJECT_DIR}/${item.name}`, item.content, { encoding: "utf8" });
