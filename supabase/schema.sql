@@ -1,7 +1,6 @@
 -- PROJECT ARCHIVE: OWNER-ONLY WRITE POLICIES
--- Before running, replace every YOUR_OWNER_USER_UUID with the exact UID
--- from Supabase Dashboard > Authentication > Users. Keep the single quotes.
--- Example format: '123e4567-e89b-12d3-a456-426614174000'::uuid
+-- The owner UID below matches config.js. Confirm this user is the intended
+-- aeroudit@gmail.com account in Supabase Authentication > Users before running.
 -- Never use a service_role/secret key in the website.
 
 create extension if not exists pgcrypto;
@@ -36,20 +35,20 @@ drop policy if exists "Owner can insert projects" on public.projects;
 create policy "Owner can insert projects"
 on public.projects for insert
 to authenticated
-with check ((select auth.uid()) = 'YOUR_OWNER_USER_UUID'::uuid);
+with check ((select auth.uid()) = '7086c4e1-5684-4b52-868b-42b99c6d9f83'::uuid);
 
 drop policy if exists "Owner can update projects" on public.projects;
 create policy "Owner can update projects"
 on public.projects for update
 to authenticated
-using ((select auth.uid()) = 'YOUR_OWNER_USER_UUID'::uuid)
-with check ((select auth.uid()) = 'YOUR_OWNER_USER_UUID'::uuid);
+using ((select auth.uid()) = '7086c4e1-5684-4b52-868b-42b99c6d9f83'::uuid)
+with check ((select auth.uid()) = '7086c4e1-5684-4b52-868b-42b99c6d9f83'::uuid);
 
 drop policy if exists "Owner can delete projects" on public.projects;
 create policy "Owner can delete projects"
 on public.projects for delete
 to authenticated
-using ((select auth.uid()) = 'YOUR_OWNER_USER_UUID'::uuid);
+using ((select auth.uid()) = '7086c4e1-5684-4b52-868b-42b99c6d9f83'::uuid);
 
 -- Public bucket: files can be downloaded through their public URLs.
 -- RLS below still restricts authenticated Storage operations to the owner.
@@ -67,7 +66,7 @@ on storage.objects for select
 to authenticated
 using (
   bucket_id = 'project-files'
-  and (select auth.uid()) = 'YOUR_OWNER_USER_UUID'::uuid
+  and (select auth.uid()) = '7086c4e1-5684-4b52-868b-42b99c6d9f83'::uuid
 );
 
 drop policy if exists "Owner can upload project files" on storage.objects;
@@ -76,7 +75,7 @@ on storage.objects for insert
 to authenticated
 with check (
   bucket_id = 'project-files'
-  and (select auth.uid()) = 'YOUR_OWNER_USER_UUID'::uuid
+  and (select auth.uid()) = '7086c4e1-5684-4b52-868b-42b99c6d9f83'::uuid
 );
 
 drop policy if exists "Owner can update project files" on storage.objects;
@@ -85,11 +84,11 @@ on storage.objects for update
 to authenticated
 using (
   bucket_id = 'project-files'
-  and (select auth.uid()) = 'YOUR_OWNER_USER_UUID'::uuid
+  and (select auth.uid()) = '7086c4e1-5684-4b52-868b-42b99c6d9f83'::uuid
 )
 with check (
   bucket_id = 'project-files'
-  and (select auth.uid()) = 'YOUR_OWNER_USER_UUID'::uuid
+  and (select auth.uid()) = '7086c4e1-5684-4b52-868b-42b99c6d9f83'::uuid
 );
 
 drop policy if exists "Owner can delete project files" on storage.objects;
@@ -98,5 +97,5 @@ on storage.objects for delete
 to authenticated
 using (
   bucket_id = 'project-files'
-  and (select auth.uid()) = 'YOUR_OWNER_USER_UUID'::uuid
+  and (select auth.uid()) = '7086c4e1-5684-4b52-868b-42b99c6d9f83'::uuid
 );
