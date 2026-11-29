@@ -109,7 +109,7 @@ Never share passwords, access tokens, or secret keys when asking for help.
 | CSV trajectory exports | Open `trajectory-viewer.html` to inspect one or two CSV paths, ignition markers and telemetry. This is a data viewer, not the ESPDI solver or optimizer. |
 | `.js`, `.mjs` | Source preview; can be launched as part of an uploaded HTML simulation |
 | `.stl`, `.obj`, `.ply`, `.3mf`, `.glb`, `.gltf` | Interactive browser 3D preview |
-| `.step`, `.stp` | Stored and downloadable; when the secured converter is deployed and configured, an STL preview copy is generated automatically |
+| `.step`, `.stp` | Parsed locally in the browser with Open CASCADE WebAssembly and rendered in the interactive 3D viewer |
 | Images, PDFs, audio, video | Previewed in the browser where supported |
 | `.ipynb` | Download and open in Google Colab or Jupyter; notebooks are not executed by the site |
 
@@ -130,5 +130,4 @@ The upload limit is 30 MB per file. The browser Python runner has a 15 MB combin
 - Verify the Supabase owner account and apply `supabase/schema.sql`.
 - Set the GitHub Pages source to **GitHub Actions**, then verify the published URL.
 - Test sign-in, file upload, Python execution, and CAD viewing in a real browser.
-- Deploy the Docker service in `cad-converter/`, set its environment variables, and configure `cadConverterUrl` before advertising automatic STEP/STP preview.
 - Deploy the `admin-users` Edge Function and verify member sign-up, invitation, suspension, restoration, and deletion using test accounts.
