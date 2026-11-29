@@ -38,6 +38,7 @@ jobs:
           test -f cad-viewer.js
           test -f trajectory-viewer.html
           test -f trajectory-viewer.js
+          test -f simulations/espdi-t-a.html
           node --check app.js
           node --check config.js
           node --check --input-type=module < cad-viewer.js
