@@ -5,7 +5,7 @@ A public engineering and research portfolio with project browsing, owner publish
 ## Current architecture
 
 - **GitHub Pages** hosts the static website. The workflow in `.github/workflows/pages.yml` publishes the repository root after each push to `main`.
-- **Supabase Auth** authenticates the configured owner account.
+- **Supabase Auth** supports member accounts and the configured owner account. Only the owner can publish projects.
 - **Supabase Postgres** stores project metadata.
 - **Supabase Storage** stores project files.
 - **Supabase Row Level Security (RLS)** allows public reads and restricts project/file writes to the configured owner UID.
@@ -63,7 +63,22 @@ A GitHub Actions workflow is included at `.github/workflows/pages.yml`.
 
 Every subsequent push to `main` triggers a new deployment. The repository must remain public for the current GitHub Pages setup. The deployment workflow validates the required entry files and publishes the repository root.
 
-## 5. Test owner access and publishing
+## 5. Enable member registration and deploy account administration
+
+1. In Supabase, open **Authentication → Sign In / Providers → Email**.
+2. Enable email sign-ups if you want visitors to create accounts. Keep email confirmation enabled where practical.
+3. Keep anonymous sign-ins disabled.
+4. Install the Supabase CLI and link it to this project.
+5. Set the Edge Function secrets from your own terminal (never paste the service-role key into GitHub or the website):
+
+```bash
+supabase secrets set SUPABASE_URL="https://YOUR-PROJECT.supabase.co" SUPABASE_ANON_KEY="YOUR-PUBLISHABLE-OR-ANON-KEY" SUPABASE_SERVICE_ROLE_KEY="YOUR-SERVICE-ROLE-KEY" OWNER_USER_ID="YOUR-OWNER-UUID" ALLOWED_ORIGIN="https://aeroudit.github.io"
+supabase functions deploy admin-users --project-ref YOUR-PROJECT-REF
+```
+
+The service-role key is stored only as a Supabase Edge Function secret. The function validates the caller's Supabase session and permits account listing, invitation, suspension, restoration, and deletion only for the configured owner. It explicitly protects the owner account.
+
+## 6. Test owner access and publishing
 
 1. Open the published website.
 2. Click **Owner sign in**.
@@ -104,7 +119,7 @@ The upload limit is 30 MB per file. The browser Python runner has a 15 MB combin
 - Project metadata and files in the public bucket are publicly readable. Upload only material intended for public release.
 - Only the configured owner UID can create, update, or delete project records and upload/update/delete project files. Supabase RLS enforces these rules independently of the user interface.
 - The publishable key and owner UID are not passwords. Never put a service-role or secret key in `config.js`.
-- The current site is an owner-published public archive. It does not yet include public member registration or an administrator interface for managing other user accounts.
+- The site includes member registration/sign-in UI and an owner account-management panel. These require email sign-ups to be enabled and the `admin-users` Edge Function to be deployed with the secrets above.
 - The STEP/STP converter source is in `cad-converter/`. It must be deployed separately and its base URL set in `config.js` as `cadConverterUrl`; GitHub Pages alone cannot convert STEP files.
 
 ## Known remaining deployment tasks
@@ -113,4 +128,4 @@ The upload limit is 30 MB per file. The browser Python runner has a 15 MB combin
 - Set the GitHub Pages source to **GitHub Actions**, then verify the published URL.
 - Test sign-in, file upload, Python execution, and CAD viewing in a real browser.
 - Deploy the Docker service in `cad-converter/`, set its environment variables, and configure `cadConverterUrl` before advertising automatic STEP/STP preview.
-- Add a secured server-side user-management function before enabling public registration or user administration.
+- Deploy the `admin-users` Edge Function and verify member sign-up, invitation, suspension, restoration, and deletion using test accounts.
