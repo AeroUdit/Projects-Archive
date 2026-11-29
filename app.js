@@ -326,8 +326,11 @@ function updateAuthUi() {
   const button = $("#authButton");
   const addButton = $("#addProjectButton");
   const passwordButton = $("#setPasswordButton");
+  const manageUsersButton = $("#manageUsersButton");
   passwordButton.classList.toggle("hidden", !isAdmin());
   passwordButton.disabled = !isAdmin();
+  manageUsersButton.classList.toggle("hidden", !isAdmin());
+  manageUsersButton.disabled = !isAdmin();
   // Keep the control clickable in every state. If Supabase is unavailable,
   // clicking it opens the sign-in dialog with a precise setup error instead
   // of silently disabling the only route to diagnostics.
@@ -345,6 +348,94 @@ function updateAuthUi() {
   addButton.classList.toggle("hidden", !isAdmin());
   addButton.disabled = !isAdmin();
   addButton.title = isAdmin() ? "Add a public project" : "Only the owner account can add projects";
+}
+
+async function loadAdminUsers() {
+  $("#usersError").textContent = "";
+  $("#usersList").textContent = "Loading accounts…";
+  if (!isAdmin()) throw new Error("Owner access is required.");
+  const { data, error } = await cloudClient.functions.invoke("admin-users", { body: { action: "list" } });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+  const users = Array.isArray(data?.users) ? data.users : [];
+  const list = $("#usersList");
+  list.replaceChildren();
+  if (!users.length) {
+    list.textContent = "No accounts found.";
+    return;
+  }
+  for (const user of users) {
+    const row = document.createElement("div");
+    row.className = "user-row";
+    const details = document.createElement("div");
+    details.className = "user-details";
+    const email = document.createElement("strong");
+    email.textContent = user.email || "No email";
+    const meta = document.createElement("small");
+    const state = user.banned_until && new Date(user.banned_until) > new Date() ? "SUSPENDED" : "ACTIVE";
+    meta.textContent = `${state} · created ${user.created_at ? new Date(user.created_at).toLocaleDateString() : "unknown"}`;
+    details.append(email, meta);
+    row.append(details);
+    if (user.id !== String(window.PORTFOLIO_CONFIG?.ownerUserId || "").trim()) {
+      const action = document.createElement("button");
+      action.className = "text-button";
+      action.type = "button";
+      action.textContent = state === "SUSPENDED" ? "Restore" : "Suspend";
+      action.addEventListener("click", () => manageUserAccount(state === "SUSPENDED" ? "unban" : "ban", user));
+      const remove = document.createElement("button");
+      remove.className = "text-button danger-text";
+      remove.type = "button";
+      remove.textContent = "Delete";
+      remove.addEventListener("click", () => manageUserAccount("delete", user));
+      row.append(action, remove);
+    } else {
+      const owner = document.createElement("span");
+      owner.className = "owner-label";
+      owner.textContent = "OWNER";
+      row.append(owner);
+    }
+    list.append(row);
+  }
+}
+async function manageUserAccount(action, user) {
+  const verb = action === "delete" ? "permanently delete" : action === "ban" ? "suspend" : "restore";
+  if (!confirm(`Are you sure you want to ${verb} ${user.email || "this account"}?`)) return;
+  $("#usersError").textContent = "";
+  try {
+    const { data, error } = await cloudClient.functions.invoke("admin-users", {
+      body: { action, userId: user.id }
+    });
+    if (error) throw error;
+    if (data?.error) throw new Error(data.error);
+    await loadAdminUsers();
+    showToast(action === "delete" ? "Account deleted." : action === "ban" ? "Account suspended." : "Account restored.");
+  } catch (error) {
+    $("#usersError").textContent = error.message || "Account update failed.";
+  }
+}
+async function inviteAdminUser() {
+  $("#usersError").textContent = "";
+  const email = String($("#inviteUserEmail").value || "").trim();
+  if (!email) {
+    $("#usersError").textContent = "Enter the email address to invite.";
+    return;
+  }
+  const button = $("#inviteUserButton");
+  button.disabled = true;
+  try {
+    const { data, error } = await cloudClient.functions.invoke("admin-users", {
+      body: { action: "invite", email }
+    });
+    if (error) throw error;
+    if (data?.error) throw new Error(data.error);
+    $("#inviteUserEmail").value = "";
+    showToast("Invitation sent.");
+    await loadAdminUsers();
+  } catch (error) {
+    $("#usersError").textContent = error.message || "Could not send the invitation.";
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function openProject(project) {
@@ -999,6 +1090,16 @@ function wireEvents() {
   $("#closeProjectDialog").addEventListener("click", () => $("#projectDialog").close());
   $("#closeAddDialog").addEventListener("click", () => $("#addDialog").close());
   $("#closeAuthDialog").addEventListener("click", () => $("#authDialog").close());
+  $("#manageUsersButton").addEventListener("click", async () => {
+    if (!isAdmin()) return;
+    $("#usersDialog").showModal();
+    try { await loadAdminUsers(); } catch (error) { $("#usersList").textContent = ""; $("#usersError").textContent = error.message || "Could not load accounts."; }
+  });
+  $("#closeUsersDialog").addEventListener("click", () => $("#usersDialog").close());
+  $("#refreshUsersButton").addEventListener("click", async () => {
+    try { await loadAdminUsers(); } catch (error) { $("#usersError").textContent = error.message || "Could not refresh accounts."; }
+  });
+  $("#inviteUserButton").addEventListener("click", inviteAdminUser);
   $("#runCodeButton").addEventListener("click", runSelectedCode);
   $("#stopCodeButton").addEventListener("click", stopExecution);
   $("#clearOutputButton").addEventListener("click", () => { showOutput("Output cleared."); $("#plotOutput").replaceChildren(); });
