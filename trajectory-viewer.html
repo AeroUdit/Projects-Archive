@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1118">
+  <meta name="description" content="Interactive 3D rocket trajectory data viewer for powered-descent simulation results.">
+  <title>Trajectory Viewer — Project Archive</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1118;--panel:#101a24;--line:#253746;--muted:#8ea1ad;--text:#e1ebef;--accent:#b9e0d5;--red:#ff625e}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:Manrope,system-ui,sans-serif}
+    .shell{width:min(1400px,calc(100% - 36px));margin:auto}
+    header{height:70px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);gap:18px}
+    .brand{display:flex;align-items:center;gap:10px;color:var(--text);text-decoration:none;font:10px "DM Mono",monospace;letter-spacing:.12em}
+    .mark{width:30px;height:30px;display:grid;place-items:center;border:1px solid var(--accent);color:var(--accent);font-weight:500}
+    header a.back{color:var(--muted);font:9px "DM Mono",monospace;text-decoration:none}
+    main{padding:28px 0 50px}
+    .intro{display:flex;justify-content:space-between;align-items:end;gap:20px;margin-bottom:20px}
+    .eyebrow{color:var(--accent);font:9px "DM Mono",monospace;letter-spacing:.16em}
+    h1{font-size:clamp(26px,4vw,42px);letter-spacing:-.05em;margin:8px 0}
+    .intro p{max-width:690px;color:var(--muted);font-size:12px;line-height:1.7;margin:0}
+    .scope{max-width:290px;color:#d4c6a5;font:9px/1.6 "DM Mono",monospace;text-align:right}
+    .layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:14px;align-items:stretch}
+    .stage-wrap,.panel{background:var(--panel);border:1px solid var(--line)}
+    .stage-wrap{min-width:0;min-height:550px;position:relative;display:flex;flex-direction:column}
+    #stage{position:relative;flex:1;min-height:450px;overflow:hidden}
+    #stage canvas{display:block;width:100%;height:100%}
+    .empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:28px;pointer-events:none}
+    .empty-inner{max-width:420px}.empty strong{display:block;color:var(--accent);font:10px "DM Mono",monospace;letter-spacing:.16em}
+    .empty p{color:var(--muted);font-size:11px;line-height:1.7}
+    .stage-footer{height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-top:1px solid var(--line);color:var(--muted);font:8px "DM Mono",monospace;letter-spacing:.1em}
+    .panel{padding:17px;display:flex;flex-direction:column;gap:16px}
+    .panel h2{margin:0;color:var(--accent);font:9px "DM Mono",monospace;letter-spacing:.15em}
+    .field{display:flex;flex-direction:column;gap:7px;color:#b5c5cd;font-size:10px;font-weight:700}
+    input[type=file],select{width:100%;min-height:36px;padding:8px;color:var(--text);background:#0a141d;border:1px solid var(--line);font:10px Manrope,sans-serif}
+    input[type=range]{width:100%;accent-color:var(--accent)}
+    button{border:1px solid var(--line);background:#172733;color:var(--text);padding:9px 12px;font:9px "DM Mono",monospace;cursor:pointer}
+    button:hover{border-color:var(--accent);color:var(--accent)}button:disabled{opacity:.4;cursor:not-allowed}
+    .button-row{display:flex;gap:8px}.button-row button{flex:1}
+    .hint{color:var(--muted);font-size:9px;line-height:1.65;margin:-8px 0 0}
+    .divider{height:1px;background:var(--line)}
+    .telemetry{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .metric{padding:10px;background:#0b141d;border:1px solid rgba(37,55,70,.7);min-width:0}
+    .metric span{display:block;color:var(--muted);font:8px "DM Mono",monospace;letter-spacing:.08em}
+    .metric strong{display:block;margin-top:5px;color:var(--text);font:11px "DM Mono",monospace;overflow-wrap:anywhere}
+    .legend{display:flex;flex-direction:column;gap:8px}
+    .legend-item{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:9px}
+    .swatch{width:16px;height:3px;background:#79d6c1}.swatch.orange{background:#f0ae66}.swatch.red{background:var(--red)}
+    .status{min-height:16px;color:var(--muted);font-size:9px;line-height:1.6}
+    .warning{color:#d4c6a5;font-size:9px;line-height:1.6}
+    @media(max-width:900px){.layout{grid-template-columns:1fr}.panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.panel h2,.divider,.telemetry,.legend,.status,.warning{grid-column:1/-1}.stage-wrap{min-height:470px}#stage{min-height:390px}}
+    @media(max-width:600px){.shell{width:calc(100% - 22px)}header{height:58px}.intro{display:block}.scope{text-align:left;margin-top:12px}.panel{display:flex}.stage-wrap{min-height:420px}#stage{min-height:350px}.stage-footer{font-size:7px}}
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <a class="brand" href="./"><span class="mark">UK</span><span>PROJECT ARCHIVE / TRAJECTORY DATA</span></a>
+      <a class="back" href="./">← BACK TO PROJECTS</a>
+    </header>
+    <main>
+      <div class="intro">
+        <div>
+          <div class="eyebrow">3D FLIGHT DATA INSPECTION</div>
+          <h1>Trajectory viewer.</h1>
+          <p>Load one or two CSV trajectory exports to inspect the flight path, ignition location and time-resolved telemetry. Two files are displayed together for visual comparison.</p>
+        </div>
+        <div class="scope">VISUALIZATION ONLY<br>THIS PAGE DOES NOT SOLVE ESPDI OR RUN AN OPTIMIZER.</div>
+      </div>
+      <div class="layout">
+        <section class="stage-wrap">
+          <div id="stage">
+            <div class="empty" id="emptyState"><div class="empty-inner"><strong>WAITING FOR TRAJECTORY DATA</strong><p>Upload a CSV containing x, y and z columns. Add a second CSV to compare another run. Use the right-hand controls to step through telemetry.</p></div></div>
+          </div>
+          <div class="stage-footer"><span>ORBIT · PAN · ZOOM</span><span>RED CROSS = LANDING PAD ORIGIN</span></div>
+        </section>
+        <aside class="panel">
+          <h2>01 / LOAD DATA</h2>
+          <label class="field">Trajectory CSV files (one or two)
+            <input id="fileInput" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" multiple>
+          </label>
+          <p class="hint">Required columns: x, y, z. Optional: time, vx, vy, vz, mass, thrust, phase. Position z is treated as altitude.</p>
+          <div class="status" id="loadStatus" role="status">No data loaded.</div>
+          <div class="divider"></div>
+          <h2>02 / PLAYBACK</h2>
+          <label class="field">Active telemetry dataset
+            <select id="datasetSelect" disabled><option value="0">Load a trajectory first</option></select>
+          </label>
+          <div class="button-row"><button id="playButton" disabled>PLAY</button><button id="resetButton" disabled>RESET</button><button id="fitButton" disabled>FIT VIEW</button></div>
+          <label class="field">Playback rate
+            <select id="speedSelect"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+          </label>
+          <label class="field">Trajectory sample <span id="sampleLabel">0 / 0</span>
+            <input id="sampleSlider" type="range" min="0" max="0" value="0" disabled>
+          </label>
+          <div class="divider"></div>
+          <h2>03 / LIVE TELEMETRY</h2>
+          <div class="telemetry">
+            <div class="metric"><span>TIME (S)</span><strong id="timeValue">—</strong></div>
+            <div class="metric"><span>PHASE</span><strong id="phaseValue">—</strong></div>
+            <div class="metric"><span>POSITION (M)</span><strong id="positionValue">—</strong></div>
+            <div class="metric"><span>VELOCITY (M/S)</span><strong id="velocityValue">—</strong></div>
+            <div class="metric"><span>MASS (KG)</span><strong id="massValue">—</strong></div>
+            <div class="metric"><span>THRUST (N)</span><strong id="thrustValue">—</strong></div>
+          </div>
+          <div class="divider"></div>
+          <h2>04 / LEGEND</h2>
+          <div class="legend">
+            <div class="legend-item"><span class="swatch"></span>Trajectory A / rocket A</div>
+            <div class="legend-item"><span class="swatch orange"></span>Trajectory B / rocket B</div>
+            <div class="legend-item"><span class="swatch red"></span>Ignition marker and landing-pad cross</div>
+          </div>
+          <p class="warning">Coordinate convention: CSV x/y/z is mapped to scene X/Z/Y so the CSV z-axis is vertical. The landing-pad cross is fixed at (0, 0, 0).</p>
+        </aside>
+      </div>
+    </main>
+  </div>
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    const $ = (id) => document.getElementById(id);
+    const datasets = [];
+    const COLORS = [0x79d6c1, 0xf0ae66];
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#101a24");
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 1e8);
+    camera.position.set(220, 170, 240);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    $("stage").appendChild(renderer.domElement);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    scene.add(new THREE.HemisphereLight(0xe4f2ff, 0x27313b, 2));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.3);
+    keyLight.position.set(5, 8, 6);
+    scene.add(keyLight);
+    const grid = new THREE.GridHelper(100, 20, 0x496273, 0x283c4b);
+    grid.position.y = 0;
+    scene.add(grid);
+    const axes = new THREE.AxesHelper(10);
+    scene.add(axes);
+
+    const pad = new THREE.Group();
+    const padMaterial = new THREE.LineBasicMaterial({ color: 0xff625e });
+    const crossA = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-8, 0.08, 0), new THREE.Vector3(8, 0.08, 0)]);
+    const crossB = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.08, -8), new THREE.Vector3(0, 0.08, 8)]);
+    pad.add(new THREE.Line(crossA, padMaterial), new THREE.Line(crossB, padMaterial));
+    const padCenter = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff625e }));
+    padCenter.position.y = 0.12;
+    pad.add(padCenter);
+    scene.add(pad);
+
+    let activeDataset = 0;
+    let currentIndex = 0;
+    let playing = false;
+    let lastFrame = 0;
+    let activeRocket = null;
+
+    function parseCsv(text, delimiter) {
+      const rows = [];
+      let row = [], cell = "", quoted = false;
+      const input = text.replace(/^\uFEFF/, "");
+      for (let i = 0; i < input.length; i++) {
+        const ch = input[i];
+        if (ch === '"' && quoted && input[i + 1] === '"') { cell += '"'; i++; }
+        else if (ch === '"') quoted = !quoted;
+        else if (ch === delimiter && !quoted) { row.push(cell.trim()); cell = ""; }
+        else if ((ch === "\n" || ch === "\r") && !quoted) {
+          if (ch === "\r" && input[i + 1] === "\n") i++;
+          row.push(cell.trim()); cell = "";
+          if (row.some((value) => value !== "")) rows.push(row);
+          row = [];
+        } else cell += ch;
+      }
+      row.push(cell.trim());
+      if (row.some((value) => value !== "")) rows.push(row);
+      if (rows.length < 2) throw new Error("The CSV must contain a header and at least one data row.");
+      const headers = rows[0].map((h) => h.trim().toLowerCase());
+      const index = Object.fromEntries(headers.map((h, i) => [h, i]));
+      for (const key of ["x", "y", "z"]) if (!(key in index)) throw new Error(`Missing required column: ${key}`);
+      const number = (r, key, fallback = null) => {
+        if (!(key in index)) return fallback;
+        const value = Number(r[index[key]]);
+        return Number.isFinite(value) ? value : fallback;
+      };
+      return rows.slice(1).map((r, i) => ({
+        t: number(r, "time", number(r, "t", i)),
+        x: number(r, "x"), y: number(r, "y"), z: number(r, "z"),
+        vx: number(r, "vx"), vy: number(r, "vy"), vz: number(r, "vz"),
+        mass: number(r, "mass"), thrust: number(r, "thrust"),
+        phase: ("phase" in index ? r[index.phase] : "") || "—"
+      })).filter((p) => [p.x, p.y, p.z].every(Number.isFinite));
+    }
+
+    function scenePoint(p) { return new THREE.Vector3(p.x, p.z, p.y); }
+    function makeRocket(color) {
+      const group = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 3.2, 12), new THREE.MeshStandardMaterial({ color, metalness: 0.25, roughness: 0.42 }));
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.5, 12), new THREE.MeshStandardMaterial({ color: 0xe8edf0, metalness: 0.15, roughness: 0.45 }));
+      nose.position.y = 2.35;
+      group.add(body, nose);
+      return group;
+    }
+
+    function clearDatasets() {
+      for (const data of datasets) {
+        scene.remove(data.group);
+        data.group.traverse((obj) => {
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) {
+            const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+            materials.forEach((m) => m.dispose());
+          }
+        });
+      }
+      datasets.length = 0;
+      activeRocket = null;
+    }
+
+    function addDataset(name, points, color) {
+      const group = new THREE.Group();
+      const points3 = points.map(scenePoint);
+      const geometry = new THREE.BufferGeometry().setFromPoints(points3);
+      const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color, linewidth: 2 }));
+      group.add(line);
+
+      const ignitionIndex = Math.max(0, points.findIndex((p, i) => /ignition|burn|powered/i.test(p.phase) || (i > 0 && /coast/i.test(points[i - 1].phase) && /burn|powered/i.test(p.phase))));
+      const ignition = new THREE.Mesh(new THREE.SphereGeometry(1.35, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff625e }));
+      ignition.position.copy(points3[ignitionIndex]);
+      group.add(ignition);
+      const rocket = makeRocket(color);
+      rocket.position.copy(points3[0]);
+      group.add(rocket);
+      scene.add(group);
+      datasets.push({ name, points, group, rocket, ignitionIndex, color });
+    }
+
+    function fitView() {
+      if (!datasets.length) return;
+      const bounds = new THREE.Box3();
+      for (const data of datasets) for (const point of data.points) bounds.expandByPoint(scenePoint(point));
+      bounds.expandByPoint(new THREE.Vector3(0, 0, 0));
+      const size = bounds.getSize(new THREE.Vector3());
+      const center = bounds.getCenter(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 10);
+      const distance = maxDim * 1.9;
+      camera.position.copy(center).add(new THREE.Vector3(distance, distance * 0.75, distance));
+      camera.near = Math.max(distance / 10000, 0.001);
+      camera.far = Math.max(distance * 100, 10000);
+      camera.updateProjectionMatrix();
+      controls.target.copy(center);
+      controls.update();
+      grid.scale.setScalar(Math.max(1, maxDim / 100));
+      axes.scale.setScalar(Math.max(1, maxDim / 10));
+      pad.scale.setScalar(Math.max(1, maxDim / 100));
+    }
+
+    function updateTelemetry() {
+      const data = datasets[activeDataset];
+      if (!data) return;
+      const index = Math.min(data.points.length - 1, Math.max(0, Math.round(currentIndex)));
+      const p = data.points[index];
+      data.rocket.position.copy(scenePoint(p));
+      const velocity = new THREE.Vector3(p.vx ?? 0, p.vz ?? 0, p.vy ?? 0);
+      if (velocity.lengthSq() > 1e-8) data.rocket.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), velocity.normalize());
+      $("timeValue").textContent = Number.isFinite(p.t) ? p.t.toFixed(3) : "—";
+      $("phaseValue").textContent = p.phase || "—";
+      $("positionValue").textContent = `${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}`;
+      $("velocityValue").textContent = [p.vx, p.vy, p.vz].every(Number.isFinite) ? `${p.vx.toFixed(2)}, ${p.vy.toFixed(2)}, ${p.vz.toFixed(2)}` : "—";
+      $("massValue").textContent = Number.isFinite(p.mass) ? p.mass.toFixed(2) : "—";
+      $("thrustValue").textContent = Number.isFinite(p.thrust) ? p.thrust.toFixed(1) : "—";
+      $("sampleSlider").max = String(data.points.length - 1);
+      $("sampleSlider").value = String(index);
+      $("sampleLabel").textContent = `${index + 1} / ${data.points.length}`;
+    }
+
+    function updateDatasetOptions() {
+      const select = $("datasetSelect");
+      select.replaceChildren();
+      datasets.forEach((data, i) => {
+        const option = document.createElement("option");
+        option.value = String(i);
+        option.textContent = data.name;
+        select.append(option);
+      });
+      select.disabled = !datasets.length;
+      $("playButton").disabled = !datasets.length;
+      $("resetButton").disabled = !datasets.length;
+      $("fitButton").disabled = !datasets.length;
+      $("sampleSlider").disabled = !datasets.length;
+      $("emptyState").style.display = datasets.length ? "none" : "grid";
+    }
+
+    async function loadFiles(files) {
+      const selected = Array.from(files).slice(0, 2);
+      if (!selected.length) return;
+      playing = false;
+      $("playButton").textContent = "PLAY";
+      $("loadStatus").textContent = "Reading trajectory files…";
+      clearDatasets();
+      try {
+        for (const file of selected) {
+          const delimiter = file.name.toLowerCase().endsWith(".tsv") ? "\t" : ",";
+          const points = parseCsv(await file.text(), delimiter);
+          if (points.length < 2) throw new Error(`${file.name} must contain at least two valid trajectory rows.`);
+          addDataset(file.name, points, COLORS[datasets.length]);
+        }
+        activeDataset = 0;
+        currentIndex = 0;
+        updateDatasetOptions();
+        fitView();
+        updateTelemetry();
+        $("loadStatus").textContent = `${datasets.length} trajectory dataset(s) loaded successfully.`;
+      } catch (error) {
+        clearDatasets();
+        updateDatasetOptions();
+        $("loadStatus").textContent = error.message || "Could not read the trajectory file.";
+      }
+    }
+
+    function animate(time) {
+      requestAnimationFrame(animate);
+      if (playing && datasets[activeDataset]) {
+        if (lastFrame) {
+          const data = datasets[activeDataset];
+          currentIndex += (time - lastFrame) / 100 * Number($("speedSelect").value);
+          if (currentIndex >= data.points.length - 1) {
+            currentIndex = data.points.length - 1;
+            playing = false;
+            $("playButton").textContent = "PLAY";
+          }
+          updateTelemetry();
+        }
+        lastFrame = time;
+      } else lastFrame = 0;
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    function resize() {
+      const width = Math.max(1, $("stage").clientWidth);
+      const height = Math.max(1, $("stage").clientHeight);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height, false);
+    }
+    new ResizeObserver(resize).observe($("stage"));
+    window.addEventListener("resize", resize);
+    resize();
+    requestAnimationFrame(animate);
+
+    $("fileInput").addEventListener("change", (event) => loadFiles(event.target.files));
+    $("datasetSelect").addEventListener("change", () => {
+      activeDataset = Number($("datasetSelect").value);
+      currentIndex = 0;
+      updateTelemetry();
+    });
+    $("sampleSlider").addEventListener("input", () => {
+      playing = false;
+      $("playButton").textContent = "PLAY";
+      currentIndex = Number($("sampleSlider").value);
+      updateTelemetry();
+    });
+    $("playButton").addEventListener("click", () => {
+      if (!datasets.length) return;
+      const data = datasets[activeDataset];
+      if (currentIndex >= data.points.length - 1) currentIndex = 0;
+      playing = !playing;
+      $("playButton").textContent = playing ? "PAUSE" : "PLAY";
+    });
+    $("resetButton").addEventListener("click", () => {
+      playing = false;
+      currentIndex = 0;
+      $("playButton").textContent = "PLAY";
+      updateTelemetry();
+    });
+    $("fitButton").addEventListener("click", fitView);
+  </script>
+</body>
+</html>
