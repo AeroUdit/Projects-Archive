@@ -3,8 +3,8 @@ const seedProjects = [
   {
     id: "seed-espdi", source: "seed", title: "ESPDI — Analytical Powered-Descent Initiation",
     category: "Research", status: "Research completed", summary: "An analytical guidance framework for variable-mass rocket powered descent.",
-    description: "ESPDI investigates whether the ignition decision for a variable-mass powered-descent landing can be obtained analytically for a defined class of trajectories. The research implementation focuses on ESPDI-T, with ESPDI-A developed as an analytical extension.\n\nModel scope: 3D point mass, constant gravity, no aerodynamic drag, variable mass, constant specific impulse and bounded thrust.\n\nUpload the paper, simulation source, results, plots and supporting notes to make the work inspectable here.",
-    tags: ["Aerospace", "Guidance", "Python", "Research"], files: []
+    description: "ESPDI investigates whether the ignition decision for a variable-mass powered-descent landing can be obtained analytically for a defined class of trajectories. The research implementation focuses on ESPDI-T, with ESPDI-A developed as an analytical extension.\n\nModel scope: 3D point mass, constant gravity, no aerodynamic drag, variable mass, constant specific impulse and bounded thrust.\n\nOpen the included browser simulation to run ESPDI-T and ESPDI-A with independent random seeds, an interactive 3D point-mass trajectory and live telemetry. Upload the paper, source code, results and supporting notes here as additional project files.",
+    tags: ["Aerospace", "Guidance", "Python", "Research"], files: [{ id: "espdi-browser-demo", name: "espdi-t-a.html", size: 0, mime: "text/html", kind: "code", publicUrl: new URL("simulations/espdi-t-a.html", window.location.href).href }]
   },
   {
     id: "seed-tvc", source: "seed", title: "ESPDI-A — Thrust Vector Control Demonstrator",
@@ -31,12 +31,12 @@ const videoExtensions = new Set(["mp4", "webm", "ogv", "mov"]);
 const audioExtensions = new Set(["mp3", "wav", "ogg", "m4a"]);
 const allowedExtensions = new Set([
   "py", "js", "mjs", "html", "css", "json", "md", "txt", "ipynb", "csv", "tsv", "pdf",
-  "stl", "obj", "ply", "3mf", "glb", "gltf", "step", "stp", "mtl", "bin",
+  "stl", "obj", "ply", "3mf", "glb", "gltf", "step", "stp", "iges", "igs", "brep", "brp", "mtl", "bin",
   ...imageExtensions, ...videoExtensions, ...audioExtensions, "zip"
 ]);
 const codeExtensions = new Set(["py", "js", "mjs", "html", "ipynb"]);
 const textExtensions = new Set(["css", "json", "md", "txt", "ipynb", "csv", "tsv", "mtl"]);
-const cadExtensions = new Set(["stl", "obj", "ply", "3mf", "glb", "gltf", "step", "stp"]);
+const cadExtensions = new Set(["stl", "obj", "ply", "3mf", "glb", "gltf", "step", "stp", "iges", "igs", "brep", "brp"]);
 const MAX_FILE_SIZE = 30 * 1024 * 1024;
 
 let dbPromise;
@@ -53,9 +53,6 @@ let cadViewerClassPromise = null;
 let activePreviewObjectUrl = null;
 let cloudInitError = "";
 let toastTimer = null;
-let pythonWorker = null;
-let pythonRequestSequence = 0;
-const pythonPendingRuns = new Map();
 
 function extOf(name = "") { return name.includes(".") ? name.split(".").pop().toLowerCase() : ""; }
 function mimeTypeForFile(file) {
@@ -66,7 +63,7 @@ function mimeTypeForFile(file) {
     svg: "image/svg+xml", bmp: "image/bmp", avif: "image/avif", mp4: "video/mp4", webm: "video/webm",
     ogv: "video/ogg", mov: "video/quicktime", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg",
     m4a: "audio/mp4", pdf: "application/pdf", html: "text/html", js: "text/javascript", mjs: "text/javascript",
-    py: "text/x-python", css: "text/css", json: "application/json", stl: "model/stl", step: "model/step", stp: "model/step", glb: "model/gltf-binary",
+    py: "text/x-python", css: "text/css", json: "application/json", stl: "model/stl", step: "model/step", stp: "model/step", iges: "model/iges", igs: "model/iges", brep: "application/octet-stream", brp: "application/octet-stream", glb: "model/gltf-binary",
     gltf: "model/gltf+json", obj: "text/plain", ply: "application/octet-stream", "3mf": "model/3mf"
   };
   return types[ext] || "application/octet-stream";
@@ -319,8 +316,13 @@ function setModeUi() {
   updateAuthUi();
 }
 function isAdmin() {
-  const ownerUserId = (window.PORTFOLIO_CONFIG?.ownerUserId || "").trim();
-  return Boolean(cloudEnabled && currentUser?.id && ownerUserId && currentUser.id === ownerUserId);
+  const config = window.PORTFOLIO_CONFIG || {};
+  const ownerUserId = String(config.ownerUserId || "").trim();
+  const ownerEmail = String(config.ownerEmail || "").trim().toLowerCase();
+  const userEmail = String(currentUser?.email || "").trim().toLowerCase();
+  const idMatches = Boolean(currentUser?.id && ownerUserId && currentUser.id === ownerUserId);
+  const emailMatches = !ownerEmail || (userEmail && userEmail === ownerEmail);
+  return Boolean(cloudEnabled && idMatches && emailMatches);
 }
 function updateAuthUi() {
   const button = $("#authButton");
@@ -564,37 +566,29 @@ async function selectFile(file, button) {
     const isNotebook = ext === "ipynb";
     $("#codePanel").classList.toggle("is-simulation", isHtml);
     $("#editorFilename").textContent = file.name;
-    $("#editorLanguage").textContent = isHtml ? "BROWSER SIMULATION · HTML" : isPython ? "PYTHON · WEBASSEMBLY" : ext.toUpperCase();
+    $("#editorLanguage").textContent = isHtml ? "BROWSER SIMULATION · HTML" : isPython ? "PYTHON SOURCE" : ext.toUpperCase();
     $("#codeEditor").value = "Loading file…";
     $("#codeEditor").readOnly = true;
     $("#plotOutput").replaceChildren();
     $("#htmlPreview").classList.add("hidden");
-    $("#runnerControls").classList.toggle("hidden", !(isHtml || isPython));
-    $("#runCodeButton").textContent = isPython ? "▶ Run Python" : "▶ Run simulation";
+    $("#runnerControls").classList.toggle("hidden", !isHtml);
+    $("#runCodeButton").textContent = "▶ Run simulation";
     $("#runCodeButton").disabled = false;
     $("#stopCodeButton").disabled = true;
-    $("#runnerNote").textContent = isPython
-      ? "Python runs in your browser; the first run downloads the runtime."
-      : "Runs locally in the visitor's browser.";
+    $("#runnerNote").textContent = "Runs locally in the visitor's browser. No Python server or installation is required.";
 
     if (isHtml) {
-      showOutput("This is a browser-native simulation. Press Run simulation to launch it in an isolated preview. Upload any companion JavaScript/CSS/assets with this project and reference them by filename.");
-    } else if (isPython) {
-      showOutput("Python is executable in the browser using Pyodide/WebAssembly. Press Run Python. Supporting .py, .csv, .tsv, .json, .txt and .md files in this project are made available to the script.");
-    } else if (isNotebook) {
-      showOutput("Jupyter notebook file. Download it and open it in Google Colab or Jupyter. The portfolio does not execute notebooks itself.");
-      const colab = document.createElement("a");
-      colab.className = "text-button";
-      colab.href = "https://colab.research.google.com/";
-      colab.target = "_blank";
-      colab.rel = "noopener noreferrer";
-      colab.textContent = "Open Google Colab";
-      $("#workspaceActions").append(colab);
+      showOutput("Browser-native simulation. Press Run simulation, then Full screen to use the visitor's display. Upload the HTML entry file and all companion JavaScript, CSS and assets in the same project.");
+    } else if (isPython || isNotebook) {
+      showOutput(isPython
+        ? "Python source is provided for inspection and download. This public site runs browser-native HTML/JavaScript simulations; use the Colab link to execute the Python source."
+        : "Jupyter notebook source. Download it and open it in Google Colab or Jupyter.");
+      makeWorkspaceAction("Open Google Colab", () => window.open("https://colab.research.google.com/", "_blank", "noopener,noreferrer"));
     } else {
       const entryFile = (currentProject?.files || []).find((item) => extOf(item.name) === "html");
       showOutput(entryFile
-        ? "Supporting JavaScript source. Select the project's HTML entry file to launch the interactive simulation."
-        : "JavaScript source preview. To make this project runnable for visitors, add an HTML entry file that loads this script.");
+        ? "Supporting JavaScript source. Select the project's HTML entry file to launch the simulation."
+        : "JavaScript source preview. To make this project runnable for visitors, include an HTML entry file that loads this script.");
       if (entryFile) {
         makeWorkspaceAction("Launch simulation", () => {
           const entryButton = Array.from(document.querySelectorAll(".file-item")).find((item) => item.dataset.fileName === entryFile.name);
@@ -706,15 +700,6 @@ function showOutput(text, isError = false) {
   $("#codeOutput").style.color = isError ? "#ffaaa1" : "#a9c1b8";
 }
 function stopExecution() {
-  if (pythonWorker && pythonPendingRuns.size) {
-    const worker = pythonWorker;
-    pythonWorker = null;
-    worker.terminate();
-    for (const pending of pythonPendingRuns.values()) {
-      pending.reject(new Error("Python execution stopped by the user."));
-    }
-    pythonPendingRuns.clear();
-  }
   const preview = $("#htmlPreview");
   if (preview) {
     preview.srcdoc = "";
@@ -725,8 +710,9 @@ function stopExecution() {
   const runButton = $("#runCodeButton");
   if (runButton) runButton.disabled = false;
   const note = $("#runnerNote");
-  if (note) note.textContent = "Execution stopped. Run it again when ready.";
+  if (note) note.textContent = "Simulation stopped. Run it again when ready.";
 }
+
 function injectSimulationBootstrap(html, baseUrl) {
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri https: blob:; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https: blob:; style-src 'unsafe-inline' https:; img-src data: blob: https:; media-src data: blob: https:; connect-src https: wss:; font-src data: https:; worker-src blob: https:; frame-src https:; form-action 'none'; object-src 'none';">`;
   const base = baseUrl ? `<base href="${String(baseUrl).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">` : "";
@@ -735,118 +721,26 @@ function injectSimulationBootstrap(html, baseUrl) {
   if (/<html\b[^>]*>/i.test(html)) return html.replace(/<html\b[^>]*>/i, (match) => `${match}<head>${injected}</head>`);
   return `<!doctype html><html><head><meta charset="utf-8">${injected}</head><body>${html}</body></html>`;
 }
-function ensurePythonWorker() {
-  if (pythonWorker) return pythonWorker;
-  const worker = new Worker("./python-worker.js");
-  worker.addEventListener("message", (event) => {
-    const data = event.data || {};
-    const pending = pythonPendingRuns.get(data.requestId);
-    if (!pending) return;
-    if (data.type === "status") {
-      if (currentFile === pending.file) $("#runnerNote").textContent = data.message || "Running Python…";
-      return;
-    }
-    pythonPendingRuns.delete(data.requestId);
-    if (data.ok) pending.resolve(data.payload || {});
-    else pending.reject(new Error(data.error || "Python execution failed."));
-  });
-  worker.addEventListener("error", (event) => {
-    const error = new Error(event.message || "The Python worker failed to load.");
-    for (const pending of pythonPendingRuns.values()) pending.reject(error);
-    pythonPendingRuns.clear();
-    worker.terminate();
-    if (pythonWorker === worker) pythonWorker = null;
-  });
-  pythonWorker = worker;
-  return worker;
-}
-
-async function runPythonSelected() {
-  const file = currentFile;
-  if (!file || extOf(file.name) !== "py") return;
-  const runButton = $("#runCodeButton");
-  const stopButton = $("#stopCodeButton");
-  runButton.disabled = true;
-  stopButton.disabled = false;
-  $("#plotOutput").replaceChildren();
-  showOutput("Preparing the Python environment…");
-  $("#runnerNote").textContent = "Loading the browser-based Python runtime.";
-
-  try {
-    const code = $("#codeEditor").value;
-    if (!code.trim()) throw new Error("The selected Python file is empty.");
-
-    // Include sibling source/data files so multi-file projects can import
-    // modules such as constants.py and dynamics.py or read CSV/JSON data.
-    const companionExtensions = new Set(["py", "csv", "tsv", "json", "txt", "md"]);
-    const companionFiles = [];
-    let companionBytes = 0;
-    for (const candidate of currentProject?.files || []) {
-      if (candidate === file || (candidate.id && candidate.id === file.id) || candidate.name === file.name) continue;
-      if (!companionExtensions.has(extOf(candidate.name))) continue;
-      const blob = await getFileBlob(candidate);
-      companionBytes += blob.size || 0;
-      if (companionBytes > 15 * 1024 * 1024) {
-        throw new Error("Supporting text/data files exceed the 15 MB combined browser-runner limit. Remove some files or split the dataset.");
-      }
-      companionFiles.push({ name: candidate.name, content: await blob.text() });
-    }
-    if (currentFile !== file) return;
-
-    const requestId = "python-" + (++pythonRequestSequence);
-    const worker = ensurePythonWorker();
-    const payload = await new Promise((resolve, reject) => {
-      pythonPendingRuns.set(requestId, { resolve, reject, file });
-      worker.postMessage({ requestId, code, entryFileName: file.name, files: companionFiles });
-    });
-
-    if (currentFile !== file) return;
-    showOutput(payload.stdout || "Execution completed. The script did not print text output.");
-    for (const [index, plot] of (payload.plots || []).entries()) {
-      const image = document.createElement("img");
-      image.alt = "Python plot " + (index + 1);
-      image.src = "data:image/png;base64," + plot;
-      $("#plotOutput").append(image);
-    }
-    $("#runnerNote").textContent = "Python finished in this browser. No server-side Python execution was used.";
-  } catch (error) {
-    if (currentFile !== file) return;
-    if ((error.message || "").includes("stopped by the user")) {
-      showOutput("Python execution stopped.");
-      $("#runnerNote").textContent = "Execution stopped.";
-    } else {
-      showOutput(error.message || String(error), true);
-      $("#runnerNote").textContent = "Python execution failed.";
-    }
-  } finally {
-    if (currentFile === file) {
-      runButton.disabled = false;
-      stopButton.disabled = true;
-    }
-  }
-}
-
 async function runSelectedCode() {
-  if (!currentFile) return;
-  const ext = extOf(currentFile.name);
-  if (ext === "py") {
-    await runPythonSelected();
-    return;
-  }
-  if (ext !== "html") {
-    showOutput("Select an HTML simulation or Python source file to run it in the browser.", true);
+  if (!currentFile || extOf(currentFile.name) !== "html") {
+    showOutput("Only HTML/JavaScript browser simulations can be run here. Python files are available as source and can be opened in Google Colab.", true);
     return;
   }
   const code = $("#codeEditor").value;
+  if (!code.trim()) {
+    showOutput("The selected HTML simulation is empty.", true);
+    return;
+  }
   const preview = $("#htmlPreview");
   preview.srcdoc = "";
   preview.srcdoc = injectSimulationBootstrap(code, currentFile.publicUrl || currentFile.url || "");
   preview.classList.remove("hidden");
   $("#runCodeButton").disabled = false;
   $("#stopCodeButton").disabled = false;
-  $("#runnerNote").textContent = "Running in this visitor's browser. The site does not execute code on a server.";
-  showOutput("Simulation launched in an isolated browser frame. Select Stop to end it.");
+  $("#runnerNote").textContent = "Running in this visitor's browser. The simulation is isolated from the portfolio account and database.";
+  showOutput("Simulation launched. Select Full screen to expand it to the visitor's display, or Stop to close it.");
 }
+
 function showAddDialog() {
   setFormError("");
   if (!cloudEnabled || !isAdmin()) {
@@ -1102,6 +996,20 @@ function wireEvents() {
   $("#inviteUserButton").addEventListener("click", inviteAdminUser);
   $("#runCodeButton").addEventListener("click", runSelectedCode);
   $("#stopCodeButton").addEventListener("click", stopExecution);
+  $("#fullScreenSimulationButton").addEventListener("click", async () => {
+    const preview = $("#htmlPreview");
+    if (!preview || preview.classList.contains("hidden")) {
+      showToast("Run an HTML simulation before opening full screen.");
+      return;
+    }
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else if (preview.requestFullscreen) await preview.requestFullscreen();
+      else showToast("Full-screen mode is not supported by this browser.");
+    } catch (error) {
+      showToast(error.message || "Could not enter full-screen mode.");
+    }
+  });
   $("#clearOutputButton").addEventListener("click", () => { showOutput("Output cleared."); $("#plotOutput").replaceChildren(); });
   $("#resetCameraButton").addEventListener("click", () => cadViewer?.reset());
   $("#fitModelButton").addEventListener("click", () => cadViewer?.fit());

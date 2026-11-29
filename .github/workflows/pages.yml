@@ -20,41 +20,78 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-      - name: Validate required site files
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate site source
         run: |
           test -f index.html
           test -f app.js
           test -f styles.css
           test -f config.js
           test -f cad-viewer.js
-          test -f python-worker.js
           test -f trajectory-viewer.html
           test -f trajectory-viewer.js
-      - name: Validate JavaScript syntax
-        run: |
+          test -f simulations/espdi-t-a.html
           node --check app.js
-          node --check python-worker.js
-          node --check --input-type=module < cad-viewer.js
           node --check config.js
+          node --check --input-type=module < cad-viewer.js
           node --check --input-type=module < trajectory-viewer.js
-      - name: Validate Python service syntax
+
+      - name: Copy static site source
         run: |
-          python - <<'PY'
-          from pathlib import Path
-          compile(Path("cad-converter/app.py").read_text(), "cad-converter/app.py", "exec")
-          PY
-      - name: Set up Deno
-        uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
-      - name: Validate Supabase Edge Function
-        run: deno check --no-lock supabase/functions/admin-users/index.ts
+          mkdir -p _site
+          rsync -a \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='node_modules/' \
+            --exclude='.site-deps/' \
+            --exclude='_site/' \
+            ./ _site/
+
+      - name: Install pinned browser viewer libraries
+        run: |
+          npm install --prefix .site-deps --no-save --ignore-scripts --no-package-lock \
+            three@0.187.0 \
+            occt-import-js@0.0.23 \
+            @supabase/supabase-js@2.119.2
+
+      - name: Self-host Three.js, Open CASCADE and Supabase
+        run: |
+          mkdir -p _site/vendor/three/build
+          mkdir -p _site/vendor/three/examples/jsm
+          mkdir -p _site/vendor/occt
+          mkdir -p _site/vendor/supabase
+          cp -R .site-deps/node_modules/three/build/. _site/vendor/three/build/
+          cp -R .site-deps/node_modules/three/examples/jsm/. _site/vendor/three/examples/jsm/
+          cp .site-deps/node_modules/occt-import-js/dist/occt-import-js.js _site/vendor/occt/
+          cp .site-deps/node_modules/occt-import-js/dist/occt-import-js.wasm _site/vendor/occt/
+          cp .site-deps/node_modules/@supabase/supabase-js/dist/umd/supabase.js _site/vendor/supabase/
+          cp .site-deps/node_modules/three/LICENSE _site/vendor/THREE-LICENSE.txt
+          if [ -f .site-deps/node_modules/occt-import-js/LICENSE.md ]; then cp .site-deps/node_modules/occt-import-js/LICENSE.md _site/vendor/OCCT-IMPORT-JS-LICENSE.md; fi
+          if [ -f .site-deps/node_modules/@supabase/supabase-js/LICENSE ]; then cp .site-deps/node_modules/@supabase/supabase-js/LICENSE _site/vendor/SUPABASE-JS-LICENSE.txt; fi
+
+      - name: Verify deployed viewer assets
+        run: |
+          test -s _site/vendor/three/build/three.module.js
+          test -s _site/vendor/three/examples/jsm/controls/OrbitControls.js
+          test -s _site/vendor/occt/occt-import-js.js
+          test -s _site/vendor/occt/occt-import-js.wasm
+          test -s _site/vendor/supabase/supabase.js
+          grep -q './vendor/three/build/three.module.js' _site/index.html
+          grep -q './vendor/supabase/supabase.js' _site/index.html
+
       - name: Upload static site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
+
   deploy:
     environment:
       name: github-pages

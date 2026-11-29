@@ -1,133 +1,126 @@
-# Project Archive
+# AeroUdit Project Archive
 
-A public engineering and research portfolio with project browsing, owner publishing, browser-based Python execution, HTML simulation previews, and interactive 3D CAD viewing.
+A public engineering and research portfolio hosted on GitHub Pages. Visitors can browse projects, run browser-native HTML simulations, inspect source code and documents, and view supported 3D CAD formats. The owner publishes projects through the website itself.
 
-## Current architecture
+## Architecture
 
-- **GitHub Pages** hosts the static website. The workflow in `.github/workflows/pages.yml` publishes the repository root after each push to `main`.
-- **Supabase Auth** supports member accounts and the configured owner account. Only the owner can publish projects.
+- **GitHub Pages** hosts the static portfolio.
+- **GitHub Actions** assembles the deployment artifact and self-hosts the browser libraries under `vendor/`. Three.js, Open CASCADE WebAssembly and the Supabase JavaScript client are not fetched from jsDelivr when the deployed site is running.
+- **Supabase Auth** authenticates the owner.
 - **Supabase Postgres** stores project metadata.
-- **Supabase Storage** stores project files.
-- **Supabase Row Level Security (RLS)** allows public reads and restricts project/file writes to the configured owner UID.
-- **Pyodide** runs supported Python scripts in a browser Web Worker. The user's browser does the computation; no Python server is required.
-- **Three.js** renders supported mesh/CAD formats in the browser. **Open CASCADE WebAssembly (`occt-import-js`)** parses STEP/STP files locally in the visitor's browser; no separate STEP-conversion service is required for viewing. The site also provides a separate CSV trajectory viewer.
+- **Supabase Storage** stores uploaded project files.
+- **Row Level Security (RLS)** allows public reads and restricts project and storage writes to the configured owner UID.
+- **HTML/CSS/JavaScript simulations** run inside a sandboxed iframe on each visitor's device. No Python server or Pyodide worker is required.
+- **Python (.py) and Jupyter (.ipynb)** files are displayed as source and can be downloaded for Colab/Jupyter. They are not executed by this static website.
+- **Three.js** renders mesh formats. **Open CASCADE WebAssembly** parses STEP/STP, IGES/IGS and BREP files locally in the visitor's browser.
+- The ESPDI project includes a self-contained browser simulation for ESPDI-T and ESPDI-A, with independent random-seed inputs, 3D point-mass trajectories and live telemetry.
 
-The Supabase URL, publishable key, and owner UID in `config.js` are public client configuration. Never put a Supabase `sb_secret_` key or `service_role` key in this repository.
+The Supabase URL, publishable key and owner UID in `config.js` are public client configuration. Never put an `sb_secret_` key or `service_role` key in this repository.
 
----
+## Owner configuration
 
-## 1. Verify the Supabase project
+The current `config.js` preserves the existing Supabase project URL, publishable key and owner UID. The owner email is set to `aeroudit@gmail.com`.
 
-The current `config.js` already contains a Supabase project URL, publishable key, and configured owner UID.
+The owner check requires both the configured Supabase user UID and, when configured, the matching email address. Confirm the account in Supabase **Authentication → Users** before changing the owner UID. The password is managed only by Supabase Auth and must never be written into website source.
 
-In Supabase Dashboard:
+## Database and Storage
 
-1. Open **Authentication → Users**.
-2. Confirm the intended owner account is `aeroudit@gmail.com`.
-3. Confirm its UID exactly matches `ownerUserId` in `config.js`.
-4. Confirm the account is enabled and has a password.
-5. Do not send the password, access token, or any secret key to anyone.
+The owner-only policies are in `supabase/schema.sql`. They allow public project reads and restrict insert/update/delete operations to the configured owner UID.
 
-If the account is missing, create it in Supabase Authentication and update `ownerUserId` in `config.js` and the owner UID in `supabase/schema.sql` to the same UID. The website does not create or reveal passwords.
+If the schema has not already been applied to the current Supabase project:
 
-## 2. Apply the database and storage policies
+1. Open the matching Supabase project.
+2. Open **SQL Editor**.
+3. Review `supabase/schema.sql` and confirm the owner UID matches `config.js`.
+4. Run the SQL script.
+5. Confirm that the `projects` table and public `project-files` bucket exist.
 
-The SQL file `supabase/schema.sql` has been updated to use the owner UID currently configured in `config.js`.
+Do not run this script against a different Supabase project without reviewing the configured owner UID.
 
-1. Open **SQL Editor** in the matching Supabase project.
-2. Open `supabase/schema.sql` in this repository.
-3. Confirm the UID in the SQL file matches the intended owner account in **Authentication → Users**.
-4. Run the entire SQL script.
-5. Confirm it completes without errors and that the `projects` table and `project-files` bucket exist.
+## GitHub Pages deployment
 
-Do not run this SQL against a different Supabase project without first replacing the owner UID and checking the configuration.
+The workflow at `.github/workflows/pages.yml`:
 
-## 3. Configure Supabase Auth URLs
+1. Validates the source files and JavaScript syntax.
+2. Creates a clean `_site` folder.
+3. Installs pinned versions of Three.js, Open CASCADE and Supabase JS in the GitHub Actions build environment.
+4. Copies the required runtime files into `_site/vendor/`.
+5. Verifies the browser libraries and WebAssembly binary exist.
+6. Publishes `_site` to GitHub Pages.
 
-In Supabase, open **Authentication → URL Configuration**.
+In the repository, open **Settings → Pages** and set the deployment source to **GitHub Actions**. Pushes to `main` start a deployment. The site is published at:
 
-- Set **Site URL** to the deployed GitHub Pages URL.
-- Add the same URL to **Redirect URLs**.
-- If wildcard redirects are supported and needed, add the repository's nested path wildcard.
+https://aeroudit.github.io/Projects-Archive/
 
-The owner password-recovery flow redirects back to the current site URL.
+No local Node.js installation is required just to deploy or use the website; GitHub Actions builds the static vendor files.
 
-## 4. Deploy the website
+## Uploading projects from the website
 
-A GitHub Actions workflow is included at `.github/workflows/pages.yml`.
+1. Open the published website and select **Account sign in**.
+2. Sign in using the configured owner account.
+3. Select **Add project**.
+4. Enter the project title, category, summary, description and tags.
+5. Select the project files and publish.
 
-1. Open this repository's **Settings → Pages**.
-2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
-3. Open the **Actions** tab and confirm the workflow named **Deploy Project Archive to GitHub Pages** completes successfully.
-4. Open **Settings → Pages** and use the published URL shown there.
+Only the owner account sees the publishing controls, and RLS independently protects the database and storage operations. Visitors do not need an account to browse public projects or run HTML simulations.
 
-Every subsequent push to `main` triggers a new deployment. The repository must remain public for the current GitHub Pages setup. The deployment workflow validates the required entry files and publishes the repository root.
+The current upload limit is 30 MB per file. Project files in the public bucket are publicly downloadable, so upload only work intended for public release.
 
-## 5. Enable member registration and deploy account administration
+## Supported project files
 
-1. In Supabase, open **Authentication → Sign In / Providers → Email**.
-2. Enable email sign-ups if you want visitors to create accounts. Keep email confirmation enabled where practical. Configure a custom SMTP provider if you want reliable invitation delivery to arbitrary email addresses.
-3. Keep anonymous sign-ins disabled.
-4. Install the Supabase CLI and link it to this project.
-5. Set the Edge Function secrets from your own terminal (never paste the service-role key into GitHub or the website):
-
-```bash
-supabase secrets set SUPABASE_URL="https://YOUR-PROJECT.supabase.co" SUPABASE_ANON_KEY="YOUR-PUBLISHABLE-OR-ANON-KEY" SUPABASE_SERVICE_ROLE_KEY="YOUR-SERVICE-ROLE-KEY" OWNER_USER_ID="YOUR-OWNER-UUID" ALLOWED_ORIGIN="https://aeroudit.github.io" SITE_URL="https://aeroudit.github.io/Projects-Archive/"
-supabase functions deploy admin-users --project-ref YOUR-PROJECT-REF
-```
-
-The service-role key is stored only as a Supabase Edge Function secret. The function validates the caller's Supabase session and permits account listing, invitation, suspension, restoration, and deletion only for the configured owner. It explicitly protects the owner account.
-
-## 6. Test owner access and publishing
-
-1. Open the published website.
-2. Click **Account sign in**.
-3. Sign in using the confirmed Supabase owner account.
-4. Confirm **Add project** appears.
-5. Upload a small test project containing a text file and an image.
-6. Open the site in a private/incognito browser window and confirm the project and files are publicly visible.
-7. Sign out and confirm the publishing controls disappear.
-
-If owner sign-in or publishing fails, check:
-
-- The Supabase URL and publishable key in `config.js`.
-- The owner UID in `config.js` and every owner policy in `supabase/schema.sql`.
-- Whether the SQL script ran successfully in the same Supabase project.
-- Whether the owner account is confirmed and enabled.
-- The browser console for the exact error.
-
-Never share passwords, access tokens, or secret keys when asking for help.
-
----
-
-## File and simulation support
-
-| File type | Current behavior |
+| File type | Visitor experience |
 |---|---|
-| `.py` | Runs in a browser Web Worker using Pyodide; supports Python modules and companion text/data files uploaded with the project |
-| `.html` | Runs in a sandboxed browser preview |
-| CSV trajectory exports | Open `trajectory-viewer.html` to inspect one or two CSV paths, ignition markers and telemetry. This is a data viewer, not the ESPDI solver or optimizer. |
-| `.js`, `.mjs` | Source preview; can be launched as part of an uploaded HTML simulation |
-| `.stl`, `.obj`, `.ply`, `.3mf`, `.glb`, `.gltf` | Interactive browser 3D preview |
-| `.step`, `.stp` | Parsed locally in the browser with Open CASCADE WebAssembly and rendered in the interactive 3D viewer |
-| Images, PDFs, audio, video | Previewed in the browser where supported |
-| `.ipynb` | Download and open in Google Colab or Jupyter; notebooks are not executed by the site |
+| `.html` | Run directly in an isolated browser frame; open full screen |
+| `.js`, `.mjs` | Source preview; launch through the project's HTML entry file |
+| `.py` | Source preview and download; open Google Colab separately to execute |
+| `.ipynb` | Download for Colab or Jupyter |
+| `.step`, `.stp` | Interactive 3D viewing through Open CASCADE WebAssembly |
+| `.iges`, `.igs` | Interactive 3D viewing through Open CASCADE WebAssembly |
+| `.brep`, `.brp` | Interactive 3D viewing when the file contains supported BREP geometry |
+| `.stl`, `.obj`, `.ply`, `.3mf`, `.glb`, `.gltf` | Interactive 3D viewing through Three.js |
+| `.png`, `.jpg`, `.webp`, `.svg`, etc. | Image preview |
+| `.pdf` | In-browser PDF preview |
+| `.mp4`, `.webm`, `.mp3`, `.wav`, etc. | Browser media playback |
+| `.csv`, `.tsv`, `.json`, `.md`, `.txt` | Text/data preview and download |
 
-The trajectory viewer expects `x,y,z` columns; optional columns are `time`, `vx`, `vy`, `vz`, `mass`, `thrust`, and `phase`. It maps CSV z to vertical altitude and draws the landing-pad cross at the origin. The viewer does not calculate guidance or generate optimizer results.
+### Making a simulation runnable
 
-The upload limit is 30 MB per file. The browser Python runner has a 15 MB combined limit for companion text/data files. Browser-side Python performance and available packages depend on the visitor's device and on Pyodide package support.
+For the most reliable visitor experience, package each simulation as an HTML entry file with its JavaScript, CSS and any supporting assets. Select the entry HTML file and its companion files together when uploading the project.
 
-## Security model
+Use simple filenames and keep references relative. The runner sets the HTML file's public URL as the base URL so sibling files in the same project can be loaded. The simulation runs on the visitor's computer, not on a server. Do not upload code that contains private credentials or destructive actions.
 
-- Project metadata and files in the public bucket are publicly readable. Upload only material intended for public release.
-- Only the configured owner UID can create, update, or delete project records and upload/update/delete project files. Supabase RLS enforces these rules independently of the user interface.
-- The publishable key and owner UID are not passwords. Never put a service-role or secret key in `config.js`.
-- The site includes member registration/sign-in UI and an owner account-management panel. These require email sign-ups to be enabled and the `admin-users` Edge Function to be deployed with the secrets above.
-- STEP/STP viewing uses the browser-side Open CASCADE WebAssembly importer. The optional Docker converter in `cad-converter/` is not required for viewing.
+Python scripts are retained as research source; they are not automatically executed by this site. Use a browser-native HTML/JavaScript simulation for the one-click visitor experience, or provide a Google Colab notebook/link for Python.
 
-## Known remaining deployment tasks
+### CAD viewing
 
-- Verify the Supabase owner account and apply `supabase/schema.sql`.
-- Set the GitHub Pages source to **GitHub Actions**, then verify the published URL.
-- Test sign-in, file upload, Python execution, and CAD viewing in a real browser.
-- Deploy the `admin-users` Edge Function and verify member sign-up, invitation, suspension, restoration, and deletion using test accounts.
+Upload the original STEP/STP or IGES/IGS file. The visitor's browser loads the self-hosted Open CASCADE WebAssembly parser and generates display geometry locally. STL or GLB is a useful optional fallback for very large or complex assemblies. Parametric feature history is not preserved in the mesh preview; visitors can rotate, pan and zoom the displayed geometry.
+
+OBJ materials and glTF external sidecar assets may require their companion files and matching relative filenames. GLB is the more portable glTF upload option.
+
+## Trajectory viewer
+
+Open `trajectory-viewer.html` to inspect CSV trajectory exports. It accepts columns `x,y,z`; optional columns include `time`, `vx`, `vy`, `vz`, `mass`, `thrust` and `phase`. It can display two datasets, a landing target at the origin, and sampled telemetry. This page visualizes exported data; it is not a guidance solver.
+
+## Account administration
+
+The website includes an owner-only account management panel that calls the Supabase Edge Function `admin-users`. To use invitation, listing, suspension, restoration and deletion:
+
+1. Install and link the Supabase CLI to the existing project.
+2. Set the Edge Function secrets from your own terminal. Keep the service-role key out of the GitHub repository and website:
+   ```bash
+   supabase secrets set SUPABASE_URL="https://YOUR-PROJECT.supabase.co" SUPABASE_ANON_KEY="YOUR-PUBLISHABLE-OR-ANON-KEY" SUPABASE_SERVICE_ROLE_KEY="YOUR-SERVICE-ROLE-KEY" OWNER_USER_ID="YOUR-OWNER-UUID" ALLOWED_ORIGIN="https://aeroudit.github.io" SITE_URL="https://aeroudit.github.io/Projects-Archive/"
+   ```
+3. Deploy the function:
+   ```bash
+   supabase functions deploy admin-users --project-ref YOUR-PROJECT-REF
+   ```
+
+This optional account-administration function is separate from public browsing, owner sign-in and project uploads.
+
+## Security notes
+
+- Public visitors can read project metadata and download public project files.
+- Only the configured owner UID can create, update or delete projects and upload/update/delete stored project files.
+- The browser configuration contains only the Supabase project URL, publishable key, owner UID and owner email.
+- Never commit a Supabase service-role/secret key, owner password, access token, or private credentials.
+- Uploaded HTML simulation code is untrusted code. It runs in a sandboxed iframe with scripts enabled but without same-origin access to the parent portfolio.
