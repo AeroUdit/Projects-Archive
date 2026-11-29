@@ -33,7 +33,7 @@ jobs:
           from pathlib import Path
           import re
           html = Path("simulations/espdi-t-a.html").read_text()
-          match = re.search(r"<script>([\\s\\S]*?)</script>", html)
+          match = re.search(r"<script>([\s\S]*?)</script>", html)
           if not match:
               raise SystemExit("The ESPDI simulation script was not found.")
           source = match.group(1)
