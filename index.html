@@ -94,7 +94,7 @@
       <aside class="file-sidebar">
         <div class="sidebar-heading"><span>PROJECT FILES</span><span id="fileCount">00</span></div>
         <div class="file-list" id="fileList"></div>
-        <div class="file-sidebar-note">Preview images and PDFs, play recordings, launch HTML simulations directly in your browser, and inspect CAD models in 3D. Python source files are available to download.</div>
+        <div class="file-sidebar-note">Preview images and PDFs, play recordings, launch HTML simulations directly in your browser, and inspect CAD models in 3D. Run supported Python scripts in the browser; notebooks can be downloaded for Colab or Jupyter.</div>
       </aside>
       <section class="file-workspace">
         <div class="workspace-toolbar"><div class="active-file-label" id="activeFileLabel">PROJECT OVERVIEW</div><div class="workspace-actions" id="workspaceActions"></div></div>
@@ -132,7 +132,7 @@
         <label class="field field-wide">One-line summary<input name="summary" required maxlength="180" placeholder="What does this project investigate or build?"></label>
         <label class="field field-wide">Project description<textarea name="description" rows="4" placeholder="Explain the objective, approach, current state and results."></textarea></label>
         <label class="field field-wide">Tags<input name="tags" placeholder="Aerospace, Python, guidance (comma separated)"></label>
-        <label class="field field-wide upload-field"><span>Project files</span><input name="files" id="projectFilesInput" type="file" multiple accept=".py,.js,.mjs,.html,.css,.json,.md,.txt,.ipynb,.csv,.tsv,.pdf,.stl,.obj,.ply,.3mf,.glb,.gltf,.step,.stp,.mtl,.bin,.png,.jpg,.jpeg,.webp,.gif,.svg,.bmp,.avif,.mp4,.webm,.ogv,.mov,.mp3,.wav,.ogg,.m4a,.zip"><small>Runnable simulations: upload an HTML entry file. Select its JavaScript, CSS and image assets in the same upload; keep all companion files in the same folder and use simple matching filenames without spaces. Python (.py) and notebooks are shown as source/downloads, not executed here. Images, videos and PDFs preview in-browser. CAD: STL, OBJ, PLY, 3MF, GLB and glTF. Export STEP/STP as STL or GLB.</small></label>
+        <label class="field field-wide upload-field"><span>Project files</span><input name="files" id="projectFilesInput" type="file" multiple accept=".py,.js,.mjs,.html,.css,.json,.md,.txt,.ipynb,.csv,.tsv,.pdf,.stl,.obj,.ply,.3mf,.glb,.gltf,.step,.stp,.mtl,.bin,.png,.jpg,.jpeg,.webp,.gif,.svg,.bmp,.avif,.mp4,.webm,.ogv,.mov,.mp3,.wav,.ogg,.m4a,.zip"><small>Runnable simulations: upload an HTML entry file. Select its JavaScript, CSS and image assets in the same upload; keep all companion files in the same folder and use simple matching filenames without spaces. Python (.py) files run in a browser-based WebAssembly worker; notebooks remain downloadable for Colab/Jupyter. Images, videos and PDFs preview in-browser. CAD preview supports STL, OBJ, PLY, 3MF, GLB and glTF. STEP/STP files can be stored and downloaded, but must be converted to STL or GLB before browser preview.</small></label>
       </div>
       <div class="form-footer"><span id="uploadModeNote">Only the configured owner can publish projects.</span><button class="button button-primary" id="saveProjectButton" type="submit">Save project</button></div>
       <div class="form-error" id="formError" role="alert"></div>
