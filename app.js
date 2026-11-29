@@ -797,7 +797,7 @@ async function saveNewProject(form) {
       // If a secured converter has been deployed, create a browser-viewable STL
       // alongside the original STEP file. The original remains downloadable.
       if (["step", "stp"].includes(extOf(file.name))) {
-        const converterUrl = String(window.PORTFOLIO_CONFIG?.cadConverterUrl || "").trim().replace(/\\/+$/, "");
+        const converterUrl = String(window.PORTFOLIO_CONFIG?.cadConverterUrl || "").trim().replace(/\/+$/, "");
         if (converterUrl) {
           const { data: sessionData, error: sessionError } = await cloudClient.auth.getSession();
           if (sessionError) throw sessionError;
