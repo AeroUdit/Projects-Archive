@@ -646,7 +646,7 @@ function injectSimulationBootstrap(html, baseUrl) {
 }
 function ensurePythonWorker() {
   if (pythonWorker) return pythonWorker;
-  const worker = new Worker("./python-worker.js", { type: "module" });
+  const worker = new Worker("./python-worker.js");
   worker.addEventListener("message", (event) => {
     const data = event.data || {};
     const pending = pythonPendingRuns.get(data.requestId);
