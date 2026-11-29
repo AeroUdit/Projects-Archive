@@ -30,12 +30,15 @@ jobs:
           test -f config.js
           test -f cad-viewer.js
           test -f python-worker.js
+          test -f trajectory-viewer.html
+          test -f trajectory-viewer.js
       - name: Validate JavaScript syntax
         run: |
           node --check app.js
           node --check python-worker.js
           node --check --input-type=module < cad-viewer.js
           node --check config.js
+          node --check --input-type=module < trajectory-viewer.js
       - name: Validate Python service syntax
         run: |
           python - <<'PY'
